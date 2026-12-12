@@ -1,23 +1,16 @@
 import { createMiddleware, createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+import { readGeoHints } from "@/lib/geo-hints";
 import { resolveServiceRegion } from "@/lib/service-regions";
 
 /**
- * Vercel adds IP geolocation headers to every request. Locally and on other
- * hosts they are absent, so the region falls back to Arkansas.
- * https://vercel.com/docs/headers/request-headers#x-vercel-ip-country-region
+ * The web app runs as a Cloudflare Worker, which attaches IP geolocation to
+ * each request as `request.cf`. Locally there is none, so the region falls
+ * back to Arkansas.
  */
-const geoHeadersMiddleware = createMiddleware().server(({ next, request }) =>
-  next({
-    context: {
-      geo: {
-        city: request.headers.get("x-vercel-ip-city"),
-        country: request.headers.get("x-vercel-ip-country"),
-        region: request.headers.get("x-vercel-ip-country-region"),
-      },
-    },
-  })
+const geoMiddleware = createMiddleware().server(({ next, request }) =>
+  next({ context: { geo: readGeoHints(request) } })
 );
 
 const inputSchema = z
@@ -25,7 +18,7 @@ const inputSchema = z
   .optional();
 
 export const getVisitorRegion = createServerFn({ method: "GET" })
-  .middleware([geoHeadersMiddleware])
+  .middleware([geoMiddleware])
   .inputValidator(inputSchema)
   .handler(({ context, data }) =>
     resolveServiceRegion({ ...context.geo, override: data?.state ?? null })
