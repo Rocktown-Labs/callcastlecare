@@ -1436,8 +1436,8 @@ const getComboIncludedItems = (
   if (combo.id === "royal_linen_panes_duo") {
     return [
       {
-        description: "Bi-weekly wash and fold pickup",
-        name: "2x Wash & Fold",
+        description: "Weekly wash and fold pickup",
+        name: "4x Wash & Fold",
       },
       {
         description: "Exterior glass care",

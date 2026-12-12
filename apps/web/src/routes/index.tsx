@@ -1,25 +1,50 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { z } from "zod";
 
 import EarnCtaSection from "@/components/home/earn-cta";
 import HeroSection from "@/components/home/hero";
 import MarketingLayout from "@/components/home/marketing-layout";
 import ServicesSection from "@/components/home/services";
+import { getVisitorRegion } from "@/functions/get-visitor-region";
+import { defaultServiceRegion } from "@/lib/service-regions";
 
 const siteUrl = "https://callcastlecare.com";
 const homeTitle = "CastleCare | Fast & Affordable Home Services, On Demand";
 const homeDescription =
-  "Book fast, affordable lawn care, laundry pickup, and window washing with CastleCare across Arkansas.";
+  "Book fast, affordable lawn care, same-day wash and fold laundry pickup, and window washing with CastleCare across Arkansas.";
 const homeImage = `${siteUrl}/callcastlecare/media/home-og.png`;
 
-const HomeComponent = () => (
-  <MarketingLayout>
-    <HeroSection />
-    <ServicesSection />
-    <EarnCtaSection />
-  </MarketingLayout>
-);
+// `?state=TX` previews another state's service-area section.
+const homeSearchSchema = z.object({
+  state: z.coerce.string().trim().max(2).optional(),
+});
 
+const homeRoute = getRouteApi("/");
+
+const HomeComponent = () => {
+  const region = homeRoute.useLoaderData() ?? defaultServiceRegion;
+
+  return (
+    <MarketingLayout>
+      <HeroSection />
+      <ServicesSection region={region} />
+      <EarnCtaSection />
+    </MarketingLayout>
+  );
+};
+
+// validateSearch and loaderDeps must precede loader so `deps` is typed.
+// oxlint-disable-next-line sort-keys
 export const Route = createFileRoute("/")({
+  validateSearch: homeSearchSchema,
+  loaderDeps: ({ search }) => ({ state: search.state }),
+  loader: async ({ deps }) => {
+    try {
+      return await getVisitorRegion({ data: { state: deps.state } });
+    } catch {
+      return defaultServiceRegion;
+    }
+  },
   component: HomeComponent,
   head: () => ({
     links: [{ href: siteUrl, rel: "canonical" }],
@@ -68,7 +93,7 @@ export const Route = createFileRoute("/")({
               "@type": "OfferCatalog",
               itemListElement: [
                 "Lawn Care",
-                "Laundry pickup and wash and fold",
+                "Same-day wash and fold laundry pickup",
                 "Window Washing",
               ].map((name) => ({
                 "@type": "Offer",
