@@ -169,7 +169,7 @@ export default function HeroSection() {
           </h1>
 
           <p className="max-w-2xl text-lg leading-8 text-white/65">
-            CallCastleCare brings vetted lawn care, laundry pickup, and window
+            CastleCare brings vetted lawn care, laundry pickup, and window
             washing into one simple home service marketplace across Arkansas.
           </p>
 
