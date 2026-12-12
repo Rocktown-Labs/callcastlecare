@@ -62,24 +62,6 @@ export const formatDayLabel = (value: string) => {
   }).format(date);
 };
 
-const pad = (value: number) => String(value).padStart(2, "0");
-
-/** The native picker works in device-local dates; bookings use YYYY-MM-DD. */
-export const toDateKey = (date: Date) =>
-  `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-
-/** Noon avoids the date flipping across a daylight-saving boundary. */
-export const fromDateKey = (key: string) => {
-  const [year, month, day] = key.split("-").map(Number);
-  return new Date(year ?? 1970, (month ?? 1) - 1, day ?? 1, 12);
-};
-
-export const addDaysToKey = (key: string, days: number) => {
-  const date = fromDateKey(key);
-  date.setDate(date.getDate() + days);
-  return toDateKey(date);
-};
-
 /** Current hour (0–23) in the booking time zone. */
 export const getCurrentBookingHour = (now: Date = new Date()) =>
   Number(

@@ -5,6 +5,7 @@ import type { BookingDraft } from "@/lib/booking";
 import { getEligiblePlans } from "@/lib/catalog";
 import type { ServiceId } from "@/lib/catalog";
 import { getUpcomingDays } from "@/lib/dates";
+import type { DayOption } from "@/lib/dates";
 
 /** Long enough to hold a street number, name and city. */
 export const MIN_ADDRESS_LENGTH = 8;
@@ -17,6 +18,26 @@ export const isDetailsComplete = (draft: BookingDraft) =>
   draft.address.trim().length >= MIN_ADDRESS_LENGTH &&
   draft.date !== "" &&
   draft.timeSlot !== null;
+
+/**
+ * What the Get quote button asks for next, in the order the card reads.
+ * Null once the card is complete.
+ */
+export const getMissingDetail = (draft: BookingDraft) => {
+  if (draft.services.length === 0) {
+    return "Choose a service";
+  }
+  if (draft.address.trim().length < MIN_ADDRESS_LENGTH) {
+    return "Add your address";
+  }
+  if (draft.date === "") {
+    return "Pick a date";
+  }
+  if (draft.timeSlot === null) {
+    return "Pick a time";
+  }
+  return null;
+};
 
 /** The plan step only appears when the services qualify for a combo plan. */
 export const getBookingSteps = (
@@ -49,9 +70,6 @@ export const getOpenSlots = ({
     (slot) => !isToday || getSlotStartHour(slot) > currentHour
   );
 
-/** How far ahead the date picker lets customers book. */
-export const BOOKING_WINDOW_DAYS = 60;
-
 /**
  * Today when a window is still open, otherwise tomorrow, so the card
  * starts on a bookable day and the customer only picks a time.
@@ -66,4 +84,17 @@ export const getDefaultBookingDate = ({
   const [today, tomorrow] = getUpcomingDays(now);
   const todayOpen = getOpenSlots({ currentHour, isToday: true }).length > 0;
   return (todayOpen ? today?.value : tomorrow?.value) ?? "";
+};
+
+/** The next two weeks, minus today once its last window has started. */
+export const getBookableDays = ({
+  currentHour,
+  now = new Date(),
+}: {
+  currentHour: number;
+  now?: Date;
+}): DayOption[] => {
+  const days = getUpcomingDays(now);
+  const todayOpen = getOpenSlots({ currentHour, isToday: true }).length > 0;
+  return todayOpen ? days : days.slice(1);
 };

@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import type { BookingDraft } from "./booking";
 import {
+  getBookableDays,
   getBookingSteps,
   getDefaultBookingDate,
+  getMissingDetail,
   getOpenSlots,
   getStepAfterDetails,
   getStepNumber,
   isDetailsComplete,
 } from "./booking-flow";
-import { addDaysToKey, fromDateKey, toDateKey } from "./dates";
 
 const complete: BookingDraft = {
   address: "100 Main St, Little Rock, AR",
@@ -77,12 +78,36 @@ describe("getDefaultBookingDate", () => {
   });
 });
 
-describe("date keys", () => {
-  it("round-trips picker dates", () => {
-    expect(toDateKey(fromDateKey("2026-03-08"))).toBe("2026-03-08");
+describe("getBookableDays", () => {
+  const noonCentral = new Date("2026-12-12T18:00:00Z");
+
+  it("includes today while a window is open", () => {
+    const days = getBookableDays({ currentHour: 12, now: noonCentral });
+    expect(days[0]?.label).toBe("Today");
+    expect(days).toHaveLength(14);
   });
 
-  it("adds days across a month end", () => {
-    expect(addDaysToKey("2026-12-31", 1)).toBe("2027-01-01");
+  it("starts tomorrow once today is full", () => {
+    const days = getBookableDays({ currentHour: 17, now: noonCentral });
+    expect(days[0]?.label).toBe("Tomorrow");
+    expect(days[0]?.value).toBe("2026-12-13");
+  });
+});
+
+describe("getMissingDetail", () => {
+  it("asks for fields in the order the card shows them", () => {
+    expect(getMissingDetail({ ...complete, services: [] })).toBe(
+      "Choose a service"
+    );
+    expect(getMissingDetail({ ...complete, address: "" })).toBe(
+      "Add your address"
+    );
+    expect(getMissingDetail({ ...complete, timeSlot: null })).toBe(
+      "Pick a time"
+    );
+  });
+
+  it("clears once the card is complete", () => {
+    expect(getMissingDetail(complete)).toBeNull();
   });
 });

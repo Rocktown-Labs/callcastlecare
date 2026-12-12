@@ -13,6 +13,19 @@ export const colors = {
   white: "#ffffff",
 } as const;
 
+/** Dark surfaces for the booking hero, matching the web hero. */
+export const night = {
+  background: "#080c16",
+  field: "rgba(255, 255, 255, 0.06)",
+  fieldPressed: "rgba(255, 255, 255, 0.10)",
+  limeGlow: "rgba(163, 230, 53, 0.14)",
+  line: "rgba(255, 255, 255, 0.08)",
+  raised: "#0f1522",
+  text: "#ffffff",
+  textMuted: "rgba(255, 255, 255, 0.64)",
+  textSubtle: "rgba(255, 255, 255, 0.42)",
+} as const;
+
 export const space = {
   lg: 16,
   md: 12,

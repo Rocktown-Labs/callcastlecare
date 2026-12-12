@@ -1,7 +1,8 @@
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
+import { setStatusBarStyle } from "expo-status-bar";
 import { SymbolView } from "expo-symbols";
-import { useRef } from "react";
+import { useCallback, useRef } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { BookingCard } from "@/components/booking-card";
@@ -10,12 +11,13 @@ import { useBooking } from "@/lib/booking";
 import { getStepAfterDetails } from "@/lib/booking-flow";
 import { comboPlans, formatDollars, getService } from "@/lib/catalog";
 import { logoImage, serviceImages } from "@/lib/images";
-import { colors, radius, space, type } from "@/theme";
+import { colors, night, radius, space, type } from "@/theme";
 
 const styles = StyleSheet.create({
-  cardWrap: { marginTop: space.xl },
+  cardWrap: { marginTop: space.section },
   content: { paddingBottom: 120, paddingHorizontal: space.page },
-  display: { ...type.display, color: colors.ink, marginTop: space.xl },
+  display: { ...type.display, color: night.text, marginTop: space.xl },
+  displayAccent: { color: colors.lime },
   header: {
     alignItems: "center",
     flexDirection: "row",
@@ -24,29 +26,35 @@ const styles = StyleSheet.create({
   },
   logo: { height: 36, width: 120 },
   planCard: {
-    backgroundColor: colors.surface,
+    backgroundColor: night.field,
+    borderColor: night.line,
+    borderCurve: "continuous",
     borderRadius: radius.lg,
+    borderWidth: 1,
     gap: space.sm,
     padding: space.lg,
     width: 200,
   },
   planIcon: {
     alignItems: "center",
-    backgroundColor: colors.white,
+    backgroundColor: night.fieldPressed,
     borderRadius: radius.pill,
     height: 30,
     justifyContent: "center",
     width: 30,
   },
   planIcons: { flexDirection: "row", gap: 6, marginBottom: space.xs },
-  planName: { ...type.headline, color: colors.ink },
-  planPer: { ...type.caption, color: colors.inkMuted },
-  planPrice: { ...type.callout, color: colors.ink, fontWeight: "800" },
+  planName: { ...type.headline, color: night.text },
+  planPer: { ...type.caption, color: night.textSubtle },
+  planPrice: { ...type.callout, color: colors.lime, fontWeight: "800" },
   planRow: { gap: space.md, paddingHorizontal: space.page },
   planScroller: { marginHorizontal: -space.page },
   promo: {
-    backgroundColor: colors.ink,
+    backgroundColor: night.raised,
+    borderColor: night.line,
+    borderCurve: "continuous",
     borderRadius: radius.lg,
+    borderWidth: 1,
     flexDirection: "row",
     marginTop: space.section,
     overflow: "hidden",
@@ -64,10 +72,10 @@ const styles = StyleSheet.create({
   promoImage: { width: 130 },
   promoText: { flex: 1, padding: space.xl },
   promoTitle: { ...type.title, color: colors.white, marginTop: space.xs },
-  root: { backgroundColor: colors.background },
+  root: { backgroundColor: night.background },
   sectionTitle: {
     ...type.title,
-    color: colors.ink,
+    color: night.text,
     marginBottom: space.md,
     marginTop: space.section,
   },
@@ -76,6 +84,13 @@ const styles = StyleSheet.create({
 export const HomeScreen = () => {
   const { draft, update } = useBooking();
   const scrollRef = useRef<ScrollView>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      setStatusBarStyle("light");
+      return () => setStatusBarStyle("dark");
+    }, [])
+  );
 
   /** Promos and plans fill the card instead of starting their own flow. */
   const prefill = (patch: Partial<typeof draft>) => {
@@ -88,6 +103,7 @@ export const HomeScreen = () => {
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="on-drag"
+      indicatorStyle="white"
       keyboardShouldPersistTaps="handled"
       ref={scrollRef}
       style={styles.root}
@@ -102,7 +118,8 @@ export const HomeScreen = () => {
       </View>
 
       <Text accessibilityRole="header" style={styles.display}>
-        What can we take off your list?
+        What can we take off{" "}
+        <Text style={styles.displayAccent}>your list?</Text>
       </Text>
 
       <View style={styles.cardWrap}>
@@ -157,7 +174,7 @@ export const HomeScreen = () => {
                   <SymbolView
                     name={getService(id).symbol}
                     size={15}
-                    tintColor={colors.ink}
+                    tintColor={night.text}
                   />
                 </View>
               ))}
