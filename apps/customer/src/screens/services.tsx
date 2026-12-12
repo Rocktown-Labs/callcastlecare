@@ -68,10 +68,10 @@ const styles = StyleSheet.create({
 });
 
 export const ServicesScreen = () => {
-  const { reset } = useBooking();
+  const { update } = useBooking();
   const book = (ids: readonly ServiceId[]) => {
-    reset({ services: [...ids] });
-    router.push("/book/where");
+    update({ planId: null, services: [...ids] });
+    router.push("/book");
   };
 
   const [featured, ...rest] = services;

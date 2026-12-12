@@ -1,5 +1,5 @@
-import { BookServicesStep } from "@/screens/book/services";
+import { BookDetailsStep } from "@/screens/book/details";
 
-export default function BookServicesRoute() {
-  return <BookServicesStep />;
+export default function BookDetailsRoute() {
+  return <BookDetailsStep />;
 }

@@ -8,10 +8,15 @@ import { StyleSheet, Text, View } from "react-native";
 import { PressScale } from "@/components/press-scale";
 import { StepScreen } from "@/components/step-screen";
 import { useBooking } from "@/lib/booking";
-import { comboPlans, formatDollars, getService } from "@/lib/catalog";
+import { getBookingSteps, getStepNumber } from "@/lib/booking-flow";
+import {
+  comboPlans,
+  getEligiblePlans,
+  formatDollars,
+  getService,
+} from "@/lib/catalog";
 import { buildCheckoutUrl } from "@/lib/checkout-url";
 import { formatDayLabel } from "@/lib/dates";
-import { BOOKING_STEPS } from "@/screens/book/steps";
 import { colors, radius, space, type } from "@/theme";
 
 const styles = StyleSheet.create({
@@ -67,10 +72,14 @@ const SummaryRow = ({ label, onEdit, symbol, value }: SummaryRowProps) => (
   </PressScale>
 );
 
+/** Services, address and arrival all live on the details card. */
+const editDetails = () => router.dismissTo("/book");
+
 export const BookReviewStep = () => {
   const { draft } = useBooking();
   const plan = comboPlans.find((item) => item.id === draft.planId);
   const serviceNames = draft.services.map((id) => getService(id).name);
+  const hasPlans = getEligiblePlans(draft.services).length > 0;
 
   const openCheckout = async () => {
     await WebBrowser.openBrowserAsync(buildCheckoutUrl(draft), {
@@ -83,40 +92,42 @@ export const BookReviewStep = () => {
     <StepScreen
       continueLabel="Continue to secure checkout"
       onContinue={() => void openCheckout()}
-      step={5}
+      step={getStepNumber(draft.services, "review")}
       subtitle="Check the details, then finish on our secure checkout."
       title="Review your booking"
-      totalSteps={BOOKING_STEPS}
+      totalSteps={getBookingSteps(draft.services).length}
     >
       <View style={styles.group}>
         <SummaryRow
           label="Services"
-          onEdit={() => router.navigate("/book")}
+          onEdit={editDetails}
           symbol="sparkles"
           value={serviceNames.join(", ")}
         />
         <SummaryRow
           label="Address"
-          onEdit={() => router.navigate("/book/where")}
+          onEdit={editDetails}
           symbol="mappin.and.ellipse"
           value={draft.address.trim()}
         />
         <SummaryRow
           label="Arrival"
-          onEdit={() => router.navigate("/book/when")}
+          onEdit={editDetails}
           symbol="clock"
           value={`${formatDayLabel(draft.date)}, ${draft.timeSlot ?? ""}`}
         />
-        <SummaryRow
-          label="Plan"
-          onEdit={() => router.navigate("/book/plan")}
-          symbol="repeat"
-          value={
-            plan
-              ? `${plan.name}, from ${formatDollars(plan.fromCents)}/mo`
-              : "Just this visit"
-          }
-        />
+        {hasPlans ? (
+          <SummaryRow
+            label="Plan"
+            onEdit={() => router.navigate("/book/plan")}
+            symbol="repeat"
+            value={
+              plan
+                ? `${plan.name}, from ${formatDollars(plan.fromCents)}/mo`
+                : "Just this visit"
+            }
+          />
+        ) : null}
       </View>
 
       <View style={styles.note}>

@@ -1,16 +1,38 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { SymbolView } from "expo-symbols";
+import { useRef } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { BookingFields } from "@/components/booking-fields";
 import { PressScale } from "@/components/press-scale";
+import { PrimaryButton } from "@/components/primary-button";
 import { useBooking } from "@/lib/booking";
-import { comboPlans, formatDollars, getService, services } from "@/lib/catalog";
-import type { ServiceId } from "@/lib/catalog";
+import { getStepAfterDetails, isDetailsComplete } from "@/lib/booking-flow";
+import { comboPlans, formatDollars, getService } from "@/lib/catalog";
 import { logoImage, serviceImages } from "@/lib/images";
 import { colors, radius, space, type } from "@/theme";
 
 const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.background,
+    borderColor: colors.line,
+    borderCurve: "continuous",
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    boxShadow: "0 10px 30px rgba(8, 12, 22, 0.08)",
+    marginTop: space.xl,
+    overflow: "hidden",
+    padding: space.page,
+  },
+  cardButton: { marginTop: space.xxl },
+  cardHint: {
+    ...type.caption,
+    color: colors.inkMuted,
+    marginTop: space.md,
+    textAlign: "center",
+  },
+  cardTitle: { ...type.title, color: colors.ink },
   content: { paddingBottom: 120, paddingHorizontal: space.page },
   display: { ...type.display, color: colors.ink, marginTop: space.xl },
   header: {
@@ -19,16 +41,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     marginTop: space.sm,
   },
-  laterChip: {
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: radius.pill,
-    flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  laterText: { ...type.caption, color: colors.ink, fontWeight: "700" },
   logo: { height: 36, width: 120 },
   planCard: {
     backgroundColor: colors.surface,
@@ -72,56 +84,32 @@ const styles = StyleSheet.create({
   promoText: { flex: 1, padding: space.xl },
   promoTitle: { ...type.title, color: colors.white, marginTop: space.xs },
   root: { backgroundColor: colors.background },
-  search: {
-    alignItems: "center",
-    backgroundColor: colors.background,
-    borderColor: colors.line,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    boxShadow: "0 6px 20px rgba(8, 12, 22, 0.08)",
-    flexDirection: "row",
-    gap: space.md,
-    marginTop: space.xl,
-    paddingLeft: space.xl,
-    paddingRight: 8,
-    paddingVertical: 8,
-  },
-  searchText: { ...type.headline, color: colors.inkMuted, flex: 1 },
   sectionTitle: {
     ...type.title,
     color: colors.ink,
     marginBottom: space.md,
     marginTop: space.section,
   },
-  serviceImage: {
-    aspectRatio: 1,
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    width: "100%",
-  },
-  serviceName: {
-    ...type.callout,
-    color: colors.ink,
-    fontWeight: "700",
-    marginTop: space.sm,
-  },
-  servicePrice: { ...type.caption, color: colors.inkMuted },
-  serviceRow: { flexDirection: "row", gap: space.md },
-  serviceTile: { flex: 1 },
 });
 
 export const HomeScreen = () => {
-  const { reset } = useBooking();
+  const { draft, update } = useBooking();
+  const scrollRef = useRef<ScrollView>(null);
+  const ready = isDetailsComplete(draft);
 
-  const startBooking = (start?: { services: ServiceId[] }) => {
-    reset(start);
-    router.push(start ? "/book/where" : "/book");
+  /** Promos and plans fill the card instead of starting their own flow. */
+  const prefill = (patch: Partial<typeof draft>) => {
+    update(patch);
+    scrollRef.current?.scrollTo({ animated: true, y: 0 });
   };
 
   return (
     <ScrollView
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic"
+      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="handled"
+      ref={scrollRef}
       style={styles.root}
     >
       <View style={styles.header}>
@@ -137,54 +125,27 @@ export const HomeScreen = () => {
         What can we take off your list?
       </Text>
 
-      <PressScale
-        accessibilityHint="Starts a booking"
-        accessibilityRole="button"
-        haptic
-        onPress={() => startBooking()}
-        style={styles.search}
-      >
-        <SymbolView name="magnifyingglass" size={20} tintColor={colors.ink} />
-        <Text style={styles.searchText}>Book a service</Text>
-        <View style={styles.laterChip}>
-          <SymbolView name="calendar" size={15} tintColor={colors.ink} />
-          <Text style={styles.laterText}>Schedule</Text>
+      <View style={styles.card}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>
+          Book a service
+        </Text>
+        <BookingFields />
+        <View style={styles.cardButton}>
+          <PrimaryButton
+            disabled={!ready}
+            label="Start booking"
+            onPress={() => router.push(getStepAfterDetails(draft.services))}
+          />
         </View>
-      </PressScale>
-
-      <Text accessibilityRole="header" style={styles.sectionTitle}>
-        Services
-      </Text>
-      <View style={styles.serviceRow}>
-        {services.map((service) => (
-          <PressScale
-            accessibilityLabel={`${service.name}, from ${formatDollars(service.startingCents)} per ${service.unit}`}
-            accessibilityRole="button"
-            haptic
-            key={service.id}
-            onPress={() => startBooking({ services: [service.id] })}
-            style={styles.serviceTile}
-          >
-            <Image
-              contentFit="cover"
-              source={serviceImages[service.id]}
-              style={styles.serviceImage}
-              transition={150}
-            />
-            <Text numberOfLines={1} style={styles.serviceName}>
-              {service.shortName}
-            </Text>
-            <Text style={styles.servicePrice}>
-              from {formatDollars(service.startingCents)}
-            </Text>
-          </PressScale>
-        ))}
+        <Text style={styles.cardHint}>
+          Pick services now. We will guide the exact details next.
+        </Text>
       </View>
 
       <PressScale
         accessibilityRole="button"
         haptic
-        onPress={() => startBooking({ services: ["laundry"] })}
+        onPress={() => prefill({ planId: null, services: ["laundry"] })}
         style={styles.promo}
       >
         <View style={styles.promoText}>
@@ -217,7 +178,7 @@ export const HomeScreen = () => {
             haptic
             key={plan.id}
             onPress={() =>
-              startBooking({ services: [...plan.requiredServices] })
+              prefill({ planId: plan.id, services: [...plan.requiredServices] })
             }
             style={styles.planCard}
           >

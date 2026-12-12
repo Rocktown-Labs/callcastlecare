@@ -21,6 +21,9 @@ const CloseButton = () => (
   </Pressable>
 );
 
+/** Plan and review always sit on top of the details card, so Back edits it. */
+export const unstable_settings = { initialRouteName: "index" };
+
 const renderCloseButton = () => <CloseButton />;
 
 export default function BookLayout() {

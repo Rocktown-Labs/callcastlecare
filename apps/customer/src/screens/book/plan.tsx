@@ -5,8 +5,8 @@ import { StyleSheet, Text, View } from "react-native";
 import { PressScale } from "@/components/press-scale";
 import { StepScreen } from "@/components/step-screen";
 import { useBooking } from "@/lib/booking";
+import { getBookingSteps, getStepNumber } from "@/lib/booking-flow";
 import { formatDollars, getEligiblePlans } from "@/lib/catalog";
-import { BOOKING_STEPS } from "@/screens/book/steps";
 import { colors, radius, space, type } from "@/theme";
 
 const styles = StyleSheet.create({
@@ -91,10 +91,10 @@ export const BookPlanStep = () => {
   return (
     <StepScreen
       onContinue={() => router.push("/book/review")}
-      step={4}
+      step={getStepNumber(draft.services, "plan")}
       subtitle="Book once, or let it repeat every month."
       title="Make it a plan?"
-      totalSteps={BOOKING_STEPS}
+      totalSteps={getBookingSteps(draft.services).length}
     >
       <PressScale
         accessibilityRole="radio"
