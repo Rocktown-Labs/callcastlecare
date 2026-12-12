@@ -13,25 +13,10 @@ import {
 } from "lucide-react";
 
 import { serviceCatalog } from "@/lib/service-catalog";
+import { getServiceAreaCopy } from "@/lib/service-regions";
+import type { ServiceRegion } from "@/lib/service-regions";
 
-const arkansasCities = [
-  "Little Rock",
-  "North Little Rock",
-  "Conway",
-  "Searcy",
-  "Bentonville",
-  "Fayetteville",
-  "Jonesboro",
-  "Fort Smith",
-  "Hot Springs",
-  "Pine Bluff",
-  "Texarkana",
-  "Cabot",
-  "Bryant",
-  "Maumelle",
-] as const;
-
-const bookingSteps = [
+const getBookingSteps = (addressStep: string) => [
   {
     description:
       "Pick lawn care, laundry, window washing, or a qualified bundle.",
@@ -39,8 +24,7 @@ const bookingSteps = [
     title: "Choose services",
   },
   {
-    description:
-      "Enter your Arkansas address and reserve a 2-hour appointment window.",
+    description: addressStep,
     icon: CalendarCheck,
     title: "Schedule the job",
   },
@@ -50,9 +34,16 @@ const bookingSteps = [
     icon: Route,
     title: "Follow every step",
   },
-] as const;
+];
 
-export default function ServicesSection() {
+interface ServicesSectionProps {
+  region: ServiceRegion;
+}
+
+export default function ServicesSection({ region }: ServicesSectionProps) {
+  const areaCopy = getServiceAreaCopy(region);
+  const bookingSteps = getBookingSteps(areaCopy.addressStep);
+
   return (
     <section
       className="relative w-full overflow-hidden bg-white py-24 text-slate-950"
@@ -69,7 +60,7 @@ export default function ServicesSection() {
           </h2>
           <p className="text-lg leading-8 text-slate-600">
             Transparent pricing, guided estimates, and instant booking for homes
-            across Arkansas.
+            across Arkansas, including same-day wash and fold laundry pickup.
           </p>
         </div>
 
@@ -182,28 +173,41 @@ export default function ServicesSection() {
               <MapPin className="size-6" />
             </div>
             <p className="text-sm font-bold uppercase tracking-widest text-lime-700">
-              Arkansas service areas
+              {areaCopy.eyebrow}
             </p>
             <h2 className="mt-3 text-pretty text-3xl font-black text-slate-950 sm:text-4xl">
-              Fast home services across Arkansas
+              {areaCopy.heading}
             </h2>
             <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600">
-              CastleCare helps Arkansas households book lawn care, laundry
-              pickup, and window washing with clear pricing, guided checkout,
-              and 2-hour appointment windows. Exact coverage is confirmed during
-              booking as provider availability opens city by city.
+              {areaCopy.intro}
             </p>
 
-            <div className="mt-6 flex flex-wrap gap-2">
-              {arkansasCities.map((city) => (
-                <span
-                  className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700"
+            <ul
+              aria-label={`${region.stateName} cities`}
+              className="mt-6 flex flex-wrap gap-2"
+            >
+              {region.cities.map((city) => (
+                <li
+                  className={cn(
+                    "rounded-full border px-3 py-1.5 text-sm font-semibold",
+                    city === region.visitorCity
+                      ? "border-lime-500 bg-lime-100 text-slate-950"
+                      : "border-slate-200 bg-white text-slate-700"
+                  )}
                   key={city}
                 >
-                  {city}
-                </span>
+                  {city === region.visitorCity ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin aria-hidden className="size-3.5 text-lime-700" />
+                      {city}
+                      <span className="sr-only"> (your city)</span>
+                    </span>
+                  ) : (
+                    city
+                  )}
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
 
           <div className="grid gap-3">
@@ -227,10 +231,20 @@ export default function ServicesSection() {
             ))}
             <Link className="mt-2" search={{ step: "schedule" }} to="/book">
               <Button className="h-12 w-full rounded-full bg-slate-950 font-bold text-white hover:bg-slate-800">
-                Check your address
+                {areaCopy.ctaLabel}
                 <ArrowRight className="size-4" />
               </Button>
             </Link>
+            {areaCopy.secondaryCta ? (
+              <Link to="/service-areas">
+                <Button
+                  className="h-12 w-full rounded-full font-bold"
+                  variant="outline"
+                >
+                  {areaCopy.secondaryCta}
+                </Button>
+              </Link>
+            ) : null}
           </div>
         </div>
       </div>

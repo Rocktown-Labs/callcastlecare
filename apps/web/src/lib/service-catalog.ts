@@ -93,7 +93,7 @@ export const serviceCatalog: ServiceCatalogItem[] = [
   },
   {
     accentClassName: "border-sky-400/30 bg-sky-400/10 text-sky-300",
-    badge: "Royal Wash",
+    badge: "Same-Day Wash & Fold",
     ctaText: "Explore Laundry",
     description:
       "Same-day wash and fold, pickup, and delivery so the weekly laundry pile stops eating your day.",
@@ -115,7 +115,7 @@ export const serviceCatalog: ServiceCatalogItem[] = [
     ],
     priceUnit: "load",
     seoDescription:
-      "Schedule laundry pickup and delivery in Arkansas with CastleCare. Wash and fold, bedding, and recurring laundry plans.",
+      "Schedule same-day wash and fold laundry pickup and delivery in Arkansas with CastleCare. Bedding add-ons and recurring laundry plans.",
     shortName: "Laundry",
     startingPrice: 40,
     subscriptionInfo: "Weekly laundry care plans available",
