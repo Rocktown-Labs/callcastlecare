@@ -4,6 +4,7 @@ import type { BookingTimeSlot } from "@callcastlecare/api";
 import type { BookingDraft } from "@/lib/booking";
 import { getEligiblePlans } from "@/lib/catalog";
 import type { ServiceId } from "@/lib/catalog";
+import { getUpcomingDays } from "@/lib/dates";
 
 /** Long enough to hold a street number, name and city. */
 export const MIN_ADDRESS_LENGTH = 8;
@@ -48,14 +49,21 @@ export const getOpenSlots = ({
     (slot) => !isToday || getSlotStartHour(slot) > currentHour
   );
 
-const trimMinutes = (time = "") => time.replace(":00", "");
+/** How far ahead the date picker lets customers book. */
+export const BOOKING_WINDOW_DAYS = 60;
 
-/** "12:00 PM - 2:00 PM" becomes "12 – 2 PM" for compact chips. */
-export const formatSlotChip = (slot: BookingTimeSlot) => {
-  const [start = "", end = ""] = slot.split(" - ");
-  const [startTime, startPeriod] = start.split(" ");
-  const [endTime, endPeriod] = end.split(" ");
-  return startPeriod === endPeriod
-    ? `${trimMinutes(startTime)} – ${trimMinutes(endTime)} ${endPeriod}`
-    : `${trimMinutes(startTime)} ${startPeriod} – ${trimMinutes(endTime)} ${endPeriod}`;
+/**
+ * Today when a window is still open, otherwise tomorrow, so the card
+ * starts on a bookable day and the customer only picks a time.
+ */
+export const getDefaultBookingDate = ({
+  currentHour,
+  now = new Date(),
+}: {
+  currentHour: number;
+  now?: Date;
+}) => {
+  const [today, tomorrow] = getUpcomingDays(now);
+  const todayOpen = getOpenSlots({ currentHour, isToday: true }).length > 0;
+  return (todayOpen ? today?.value : tomorrow?.value) ?? "";
 };

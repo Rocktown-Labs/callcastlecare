@@ -4,35 +4,16 @@ import { SymbolView } from "expo-symbols";
 import { useRef } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
-import { BookingFields } from "@/components/booking-fields";
+import { BookingCard } from "@/components/booking-card";
 import { PressScale } from "@/components/press-scale";
-import { PrimaryButton } from "@/components/primary-button";
 import { useBooking } from "@/lib/booking";
-import { getStepAfterDetails, isDetailsComplete } from "@/lib/booking-flow";
+import { getStepAfterDetails } from "@/lib/booking-flow";
 import { comboPlans, formatDollars, getService } from "@/lib/catalog";
 import { logoImage, serviceImages } from "@/lib/images";
 import { colors, radius, space, type } from "@/theme";
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.background,
-    borderColor: colors.line,
-    borderCurve: "continuous",
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    boxShadow: "0 10px 30px rgba(8, 12, 22, 0.08)",
-    marginTop: space.xl,
-    overflow: "hidden",
-    padding: space.page,
-  },
-  cardButton: { marginTop: space.xxl },
-  cardHint: {
-    ...type.caption,
-    color: colors.inkMuted,
-    marginTop: space.md,
-    textAlign: "center",
-  },
-  cardTitle: { ...type.title, color: colors.ink },
+  cardWrap: { marginTop: space.xl },
   content: { paddingBottom: 120, paddingHorizontal: space.page },
   display: { ...type.display, color: colors.ink, marginTop: space.xl },
   header: {
@@ -95,7 +76,6 @@ const styles = StyleSheet.create({
 export const HomeScreen = () => {
   const { draft, update } = useBooking();
   const scrollRef = useRef<ScrollView>(null);
-  const ready = isDetailsComplete(draft);
 
   /** Promos and plans fill the card instead of starting their own flow. */
   const prefill = (patch: Partial<typeof draft>) => {
@@ -125,21 +105,10 @@ export const HomeScreen = () => {
         What can we take off your list?
       </Text>
 
-      <View style={styles.card}>
-        <Text accessibilityRole="header" style={styles.cardTitle}>
-          Book a service
-        </Text>
-        <BookingFields />
-        <View style={styles.cardButton}>
-          <PrimaryButton
-            disabled={!ready}
-            label="Start booking"
-            onPress={() => router.push(getStepAfterDetails(draft.services))}
-          />
-        </View>
-        <Text style={styles.cardHint}>
-          Pick services now. We will guide the exact details next.
-        </Text>
+      <View style={styles.cardWrap}>
+        <BookingCard
+          onSubmit={() => router.push(getStepAfterDetails(draft.services))}
+        />
       </View>
 
       <PressScale

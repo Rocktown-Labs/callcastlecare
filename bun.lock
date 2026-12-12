@@ -28,6 +28,7 @@
       "version": "1.0.0",
       "dependencies": {
         "@callcastlecare/api": "workspace:*",
+        "@expo/ui": "~57.0.26",
         "expo": "~57.0.34",
         "expo-blur": "~57.0.3",
         "expo-constants": "~57.0.25",

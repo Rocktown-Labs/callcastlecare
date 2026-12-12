@@ -1,28 +1,30 @@
 import { router } from "expo-router";
+import { ScrollView, StyleSheet } from "react-native";
 
-import { BookingFields } from "@/components/booking-fields";
-import { StepScreen } from "@/components/step-screen";
+import { BookingCard } from "@/components/booking-card";
 import { useBooking } from "@/lib/booking";
-import {
-  getBookingSteps,
-  getStepAfterDetails,
-  isDetailsComplete,
-} from "@/lib/booking-flow";
+import { getStepAfterDetails } from "@/lib/booking-flow";
+import { colors, space } from "@/theme";
 
+const styles = StyleSheet.create({
+  content: { padding: space.page, paddingBottom: space.section },
+  root: { backgroundColor: colors.background, flex: 1 },
+});
+
+/** The booking sheet opens on the same card as Home and the web hero. */
 export const BookDetailsStep = () => {
   const { draft } = useBooking();
 
   return (
-    <StepScreen
-      continueDisabled={!isDetailsComplete(draft)}
-      continueLabel="Start booking"
-      onContinue={() => router.push(getStepAfterDetails(draft.services))}
-      step={1}
-      subtitle="Pick one or more. Bundles unlock monthly plans."
-      title="Book a service"
-      totalSteps={getBookingSteps(draft.services).length}
+    <ScrollView
+      contentContainerStyle={styles.content}
+      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="handled"
+      style={styles.root}
     >
-      <BookingFields />
-    </StepScreen>
+      <BookingCard
+        onSubmit={() => router.push(getStepAfterDetails(draft.services))}
+      />
+    </ScrollView>
   );
 };

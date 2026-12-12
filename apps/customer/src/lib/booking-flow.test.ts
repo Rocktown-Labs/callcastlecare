@@ -2,13 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import type { BookingDraft } from "./booking";
 import {
-  formatSlotChip,
   getBookingSteps,
+  getDefaultBookingDate,
   getOpenSlots,
   getStepAfterDetails,
   getStepNumber,
   isDetailsComplete,
 } from "./booking-flow";
+import { addDaysToKey, fromDateKey, toDateKey } from "./dates";
 
 const complete: BookingDraft = {
   address: "100 Main St, Little Rock, AR",
@@ -60,12 +61,28 @@ describe("getOpenSlots", () => {
   });
 });
 
-describe("formatSlotChip", () => {
-  it("shortens windows inside one period", () => {
-    expect(formatSlotChip("8:00 AM - 10:00 AM")).toBe("8 – 10 AM");
+describe("getDefaultBookingDate", () => {
+  const noonCentral = new Date("2026-12-12T18:00:00Z");
+
+  it("starts today while a window is still open", () => {
+    expect(getDefaultBookingDate({ currentHour: 12, now: noonCentral })).toBe(
+      "2026-12-12"
+    );
   });
 
-  it("keeps both periods across noon", () => {
-    expect(formatSlotChip("10:00 AM - 12:00 PM")).toBe("10 AM – 12 PM");
+  it("rolls to tomorrow after the last window starts", () => {
+    expect(getDefaultBookingDate({ currentHour: 16, now: noonCentral })).toBe(
+      "2026-12-13"
+    );
+  });
+});
+
+describe("date keys", () => {
+  it("round-trips picker dates", () => {
+    expect(toDateKey(fromDateKey("2026-03-08"))).toBe("2026-03-08");
+  });
+
+  it("adds days across a month end", () => {
+    expect(addDaysToKey("2026-12-31", 1)).toBe("2027-01-01");
   });
 });

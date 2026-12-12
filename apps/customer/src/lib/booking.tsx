@@ -2,8 +2,10 @@ import type { BookingTimeSlot } from "@callcastlecare/api";
 import { createContext, use, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import { getDefaultBookingDate } from "@/lib/booking-flow";
 import { getEligiblePlans } from "@/lib/catalog";
 import type { ServiceId } from "@/lib/catalog";
+import { getCurrentBookingHour } from "@/lib/dates";
 
 export interface BookingDraft {
   address: string;
@@ -14,13 +16,15 @@ export interface BookingDraft {
   timeSlot: BookingTimeSlot | null;
 }
 
-const emptyDraft: BookingDraft = {
+/** New drafts start on the first bookable day so only a time is left. */
+const createDraft = (start?: Partial<BookingDraft>): BookingDraft => ({
   address: "",
-  date: "",
+  date: getDefaultBookingDate({ currentHour: getCurrentBookingHour() }),
   planId: null,
   services: [],
   timeSlot: null,
-};
+  ...start,
+});
 
 interface BookingContextValue {
   draft: BookingDraft;
@@ -43,12 +47,12 @@ const withValidPlan = (draft: BookingDraft): BookingDraft => {
 };
 
 export const BookingProvider = ({ children }: { children: ReactNode }) => {
-  const [draft, setDraft] = useState<BookingDraft>(emptyDraft);
+  const [draft, setDraft] = useState<BookingDraft>(() => createDraft());
 
   const value = useMemo<BookingContextValue>(
     () => ({
       draft,
-      reset: (start) => setDraft({ ...emptyDraft, ...start }),
+      reset: (start) => setDraft(createDraft(start)),
       toggleService: (id) =>
         setDraft((current) =>
           withValidPlan({
