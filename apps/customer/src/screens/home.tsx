@@ -29,22 +29,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   laterText: { ...type.caption, color: colors.ink, fontWeight: "700" },
-  liveChip: {
-    alignItems: "center",
-    backgroundColor: colors.limeSoft,
-    borderRadius: radius.pill,
-    flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  liveDot: {
-    backgroundColor: colors.limeDeep,
-    borderRadius: 4,
-    height: 8,
-    width: 8,
-  },
-  liveText: { ...type.caption, color: colors.limeDeep, fontWeight: "700" },
   logo: { height: 36, width: 120 },
   planCard: {
     backgroundColor: colors.surface,
@@ -147,10 +131,6 @@ export const HomeScreen = () => {
           source={logoImage}
           style={styles.logo}
         />
-        <View style={styles.liveChip}>
-          <View style={styles.liveDot} />
-          <Text style={styles.liveText}>Now serving Arkansas</Text>
-        </View>
       </View>
 
       <Text accessibilityRole="header" style={styles.display}>
