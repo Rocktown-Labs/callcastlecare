@@ -5,6 +5,7 @@ import { Image } from "@unpic/react";
 import { ChevronDown, Menu, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { useHomeFeatures } from "@/lib/home-features";
 import { serviceCatalog } from "@/lib/service-catalog";
 
 const sectionLinks = [
@@ -13,6 +14,7 @@ const sectionLinks = [
 
 export default function Navbar() {
   const { pathname } = useLocation();
+  const features = useHomeFeatures();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState("");
@@ -51,6 +53,11 @@ export default function Navbar() {
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-20 items-center justify-between">
+          {features.data?.homesEnabled ? (
+            <a href="/homes" className="font-semibold text-lime-300">
+              Homes
+            </a>
+          ) : null}
           <Link
             aria-label="CallCastleCare home"
             className="flex items-center"

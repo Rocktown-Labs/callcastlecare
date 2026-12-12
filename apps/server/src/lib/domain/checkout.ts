@@ -18,6 +18,10 @@ import {
   getLawncarePricingTier,
   getRecurringServiceUnits,
 } from "@callcastlecare/api";
+import {
+  homeConfigurationSchema,
+  getHomePriceCents,
+} from "@callcastlecare/api/homes";
 
 type PricingTier = "custom" | "large" | "medium" | "small";
 
@@ -77,7 +81,11 @@ const parsePlanPrice = (
   serviceUnits?: ReturnType<typeof getRecurringServiceUnits>;
   windowWashingQuote?: ReturnType<typeof calculateWindowWashingQuote>;
 } => {
-  if (item.planId && item.planId in COMBO_SUBSCRIPTION_PRICES) {
+  if (
+    item.itemKind !== "home_preorder" &&
+    item.planId &&
+    item.planId in COMBO_SUBSCRIPTION_PRICES
+  ) {
     const planId = item.planId as keyof typeof COMBO_SUBSCRIPTION_PRICES;
     const comboLabels = {
       "bi-weekly-royal-duo-large": "Bi-Weekly Royal Duo Large",
@@ -140,7 +148,7 @@ const parsePlanPrice = (
   if (item.itemKind === "home_preorder") {
     return {
       basePriceCents: HOME_PREORDER_DEPOSIT_CENTS,
-      label: "Home Project Deposit",
+      label: `CastleCare ${homeConfigurationSchema.parse(item.homeConfiguration).model} — preorder deposit`,
     };
   }
 
@@ -220,7 +228,17 @@ const getCheckoutLineItem = (
     label: parsed.label,
     metadata: {
       comboServiceTypes: parsed.comboServiceTypes ?? null,
-      homeQuoteId: item.homeQuoteId ?? null,
+      homeConfiguration:
+        item.itemKind === "home_preorder"
+          ? homeConfigurationSchema.parse(item.homeConfiguration)
+          : null,
+      homeQuoteId: null,
+      homeTotalPriceCents:
+        item.itemKind === "home_preorder"
+          ? getHomePriceCents(
+              homeConfigurationSchema.parse(item.homeConfiguration)
+            )
+          : null,
       planId: item.planId ?? null,
       pricingTier: parsed.pricingTier ?? null,
       scheduledEndAt: item.scheduledEndAt ?? null,
@@ -252,20 +270,25 @@ export const computeCheckoutPreview = (
     (sum, item) => sum + item.basePriceCents * item.quantity,
     0
   );
-  const technologyFeeCents = TECHNOLOGY_FEE_CENTS;
-  lineItems.push({
-    basePriceCents: technologyFeeCents,
-    itemKind: "lawncare",
-    label: "Technology fee",
-    metadata: { serviceType: "fee" },
-    planId: "technology-fee",
-    quantity: 1,
-    tipAmountCents: 0,
-    totalPriceCents: technologyFeeCents,
-  });
+  const homesOnly = input.items.every(
+    (item) => item.itemKind === "home_preorder"
+  );
+  const technologyFeeCents = homesOnly ? 0 : TECHNOLOGY_FEE_CENTS;
+  if (!homesOnly) {
+    lineItems.push({
+      basePriceCents: technologyFeeCents,
+      itemKind: "lawncare",
+      label: "Technology fee",
+      metadata: { serviceType: "fee" },
+      planId: "technology-fee",
+      quantity: 1,
+      tipAmountCents: 0,
+      totalPriceCents: technologyFeeCents,
+    });
+  }
 
   const resolvedTravel = getResolvedTravel(input);
-  const travelFeeCents = resolvedTravel.feeCents;
+  const travelFeeCents = homesOnly ? 0 : resolvedTravel.feeCents;
   if (travelFeeCents > 0) {
     lineItems.push({
       basePriceCents: travelFeeCents,

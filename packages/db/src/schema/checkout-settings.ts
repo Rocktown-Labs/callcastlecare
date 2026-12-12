@@ -5,6 +5,7 @@ export const checkoutSettings = pgTable("checkout_settings", {
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  homesEnabled: boolean("homes_enabled").notNull().default(true),
   id: serial("id").primaryKey(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()

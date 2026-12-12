@@ -1,3 +1,4 @@
+import { homeConfigurationSchema } from "@callcastlecare/api/homes";
 import {
   optionalPhoneSchema,
   phoneSchema,
@@ -8,6 +9,7 @@ export const timingTypeSchema = z.enum(["asap", "scheduled"]);
 
 export const updateCheckoutSettingsRequestSchema = z.object({
   allowCashCheckout: z.boolean(),
+  homesEnabled: z.boolean().optional(),
 });
 
 export const checkoutPreviewItemSchema = z
@@ -19,6 +21,7 @@ export const checkoutPreviewItemSchema = z
       .optional(),
     grassHeight: z.enum(["low", "medium", "tall"]).optional(),
     hasPets: z.enum(["yes", "no"]).optional(),
+    homeConfiguration: homeConfigurationSchema.optional(),
     homeQuoteId: z.number().int().positive().optional(),
     isSubscription: z.boolean().optional(),
     itemKind: z.enum([
@@ -65,6 +68,28 @@ export const checkoutPreviewItemSchema = z
     tipAmountCents: z.number().int().nonnegative().optional(),
   })
   .superRefine((value, ctx) => {
+    if (
+      value.itemKind === "home_preorder" &&
+      (value.planId ||
+        value.isSubscription ||
+        value.tipAmountCents ||
+        value.scheduledStartAt ||
+        value.scheduledEndAt)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Home deposits cannot include service plans, tips, or appointment times.",
+        path: ["itemKind"],
+      });
+    }
+    if (value.itemKind === "home_preorder" && !value.homeConfiguration) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Choose a home configuration.",
+        path: ["homeConfiguration"],
+      });
+    }
     if (value.timingType !== "scheduled") {
       return;
     }

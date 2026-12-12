@@ -60,6 +60,7 @@ const AdminSettingsRoute = () => {
   });
   const [checkoutSettings, setCheckoutSettings] = useState<{
     allowCashCheckout: boolean;
+    homesEnabled: boolean;
   } | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -132,10 +133,12 @@ const AdminSettingsRoute = () => {
 
       const payload = (await response.json()) as {
         allowCashCheckout: boolean;
+        homesEnabled: boolean;
       };
       if (active) {
         setCheckoutSettings({
           allowCashCheckout: payload.allowCashCheckout,
+          homesEnabled: payload.homesEnabled,
         });
       }
     };
@@ -181,7 +184,10 @@ const AdminSettingsRoute = () => {
     const response = await fetch(
       new URL("/api/v1/admin/checkout/settings", getServerUrl()),
       {
-        body: JSON.stringify({ allowCashCheckout }),
+        body: JSON.stringify({
+          allowCashCheckout,
+          homesEnabled: checkoutSettings?.homesEnabled,
+        }),
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         method: "PUT",
@@ -193,8 +199,38 @@ const AdminSettingsRoute = () => {
       return;
     }
 
-    setCheckoutSettings({ allowCashCheckout });
+    setCheckoutSettings((current) =>
+      current ? { ...current, allowCashCheckout } : current
+    );
     toast.success("Checkout settings saved.");
+  };
+
+  const [savingHomes, setSavingHomes] = useState(false);
+  const updateHomes = async (homesEnabled: boolean) => {
+    if (!checkoutSettings) {
+      return;
+    }
+    setSavingHomes(true);
+    try {
+      const response = await fetch(
+        new URL("/api/v1/admin/checkout/settings", getServerUrl()),
+        {
+          body: JSON.stringify({ ...checkoutSettings, homesEnabled }),
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          method: "PUT",
+        }
+      );
+      if (!response.ok) {
+        throw new Error("Homes setting could not be saved.");
+      }
+      setCheckoutSettings({ ...checkoutSettings, homesEnabled });
+      toast.success("Homes availability updated.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to save.");
+    } finally {
+      setSavingHomes(false);
+    }
   };
 
   return (
@@ -252,6 +288,19 @@ const AdminSettingsRoute = () => {
                   </section>
                 ) : null}
 
+                <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
+                  <h2 className="text-xl font-black">CastleCare Homes</h2>
+                  <p className="my-3 text-sm text-slate-600">
+                    Show Homes on the landing page and accept new preorder
+                    deposits.
+                  </p>
+                  <Switch
+                    aria-label="Enable CastleCare Homes"
+                    checked={checkoutSettings?.homesEnabled ?? false}
+                    disabled={!checkoutSettings || savingHomes}
+                    onCheckedChange={(checked) => void updateHomes(checked)}
+                  />
+                </section>
                 <form
                   className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"
                   onSubmit={(event) => void saveProfile(event)}

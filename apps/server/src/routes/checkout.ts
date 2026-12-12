@@ -9,6 +9,10 @@ import {
   STANDARD_DEPOSIT_CENTS,
 } from "@callcastlecare/api";
 import type { CheckoutPreviewRequest } from "@callcastlecare/api";
+import {
+  getHomePriceCents,
+  homeConfigurationSchema,
+} from "@callcastlecare/api/homes";
 import { auth } from "@callcastlecare/auth";
 import {
   getOtpEmailContent,
@@ -55,6 +59,7 @@ import {
   getComboServiceTypes,
   isRecurringCheckoutItem,
 } from "../lib/domain/checkout";
+import { getFeatureSettings } from "../lib/feature-settings";
 import { sendEmail } from "../lib/integrations/email";
 import { verifyAddressWithRadar } from "../lib/integrations/radar";
 import { lookupPropertyWithRentCast } from "../lib/integrations/rentcast";
@@ -1349,7 +1354,14 @@ const getCheckoutPricing = async (input: {
   const hasRecurringCheckout = input.checkout.items.some(
     isRecurringCheckoutItem
   );
-  if (input.address.state.toUpperCase() !== "AR" && !hasRecurringCheckout) {
+  const homesOnly = input.checkout.items.every(
+    (item) => item.itemKind === "home_preorder"
+  );
+  if (
+    input.address.state.toUpperCase() !== "AR" &&
+    !hasRecurringCheckout &&
+    !homesOnly
+  ) {
     return {
       error:
         "This service area is currently subscription-only. Choose a recurring plan to continue.",
@@ -1518,6 +1530,31 @@ const reserveCheckoutSession = (input: {
       throw new Error("Failed to create checkout session");
     }
 
+    await Promise.all(
+      input.preview.lineItems.map(async (lineItem) => {
+        if (lineItem.itemKind !== "home_preorder") {
+          return;
+        }
+        const configuration = homeConfigurationSchema.parse(
+          lineItem.metadata.homeConfiguration
+        );
+        const [quote] = await tx
+          .insert(homeQuotes)
+          .values({
+            addressId: input.address.id,
+            customerId: input.customerId,
+            quotePayloadJson: configuration,
+            status: "ready",
+            totalPriceCents: getHomePriceCents(configuration),
+          })
+          .returning();
+        if (!quote) {
+          throw new Error("Failed to save home configuration");
+        }
+        lineItem.metadata.homeQuoteId = quote.id;
+      })
+    );
+
     await tx.insert(checkoutItems).values(
       input.preview.lineItems.map((lineItem) => ({
         basePriceCents: lineItem.basePriceCents,
@@ -1581,6 +1618,27 @@ const reserveCheckoutSession = (input: {
 
 const validateCheckoutPaymentOption = async (input: ParsedCheckoutConfirm) => {
   const hasRecurringCheckout = input.items.some(isRecurringCheckoutItem);
+  const hasHomes = input.items.some(
+    (item) => item.itemKind === "home_preorder"
+  );
+  if (hasHomes) {
+    const settings = await getFeatureSettings();
+    if (!settings.homesEnabled) {
+      return {
+        error: "CastleCare Homes is currently unavailable.",
+        hasRecurringCheckout,
+      } as const;
+    }
+    if (
+      input.items.some((item) => item.itemKind !== "home_preorder") ||
+      input.paymentOption !== "pay_full"
+    ) {
+      return {
+        error: "Home deposits must be checked out separately and paid in full.",
+        hasRecurringCheckout,
+      } as const;
+    }
+  }
   if (hasRecurringCheckout && input.paymentOption !== "pay_full") {
     return {
       error: "Recurring plans require payment in full today.",
@@ -1685,7 +1743,10 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
   }
 
   const origin = getCheckoutOrigin(c);
-  const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
+  const homesOnly = parsed.data.items.every(
+    (item) => item.itemKind === "home_preorder"
+  );
+  const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}${homesOnly ? "&type=homes" : ""}`;
   let stripeCheckoutSession;
   try {
     const stripeCustomerId = await getOrCreateStripeCustomer({
@@ -1695,7 +1756,9 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
     });
     stripeCheckoutSession = await createStripeCheckoutSession({
       amountDueCents: pricing.amountDueCents,
-      cancelUrl: `${origin}/book?checkout=cancelled`,
+      cancelUrl: homesOnly
+        ? `${origin}/#homes`
+        : `${origin}/book?checkout=cancelled`,
       checkoutSessionId: checkoutSession.id,
       customerEmail: parsed.data.contact.email,
       expiresAt: new Date(Date.now() + CHECKOUT_SLOT_HOLD_MS),
@@ -1793,6 +1856,7 @@ const formatCustomerAddress = (
   return "Address on file";
 };
 
+// eslint-disable-next-line complexity -- Receipt data covers both service bookings and home deposits.
 const buildCheckoutAccessTokenPayload = async (
   checkoutSession: typeof checkoutSessions.$inferSelect,
   currentUserId: string | null | undefined
@@ -1831,9 +1895,15 @@ const buildCheckoutAccessTokenPayload = async (
   );
 
   const { totalCents } = checkoutSession;
-  const depositAmountCents = getCheckoutDepositCents(totalCents);
+  const homesOnly =
+    items.length > 0 &&
+    items.every((item) => item.itemKind === "home_preorder");
+  const depositAmountCents = homesOnly
+    ? totalCents
+    : getCheckoutDepositCents(totalCents);
   const isPaidInFull =
-    checkoutSession.mode === "payment" && totalCents <= STANDARD_DEPOSIT_CENTS;
+    checkoutSession.mode === "payment" &&
+    (homesOnly || totalCents <= STANDARD_DEPOSIT_CENTS);
 
   // Deliberately minimal for unauthenticated bearer use (Stripe cs_ id):
   // the success page needs the service address, receipt amounts, and the
@@ -1890,6 +1960,10 @@ const requireCompleteStripePayment = async (
 };
 
 export const checkoutRoutes = new Hono<AppEnv>()
+  .get("/features", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await getFeatureSettings());
+  })
   .get("/settings", async (c) => {
     const settings = await getCheckoutSettings();
     return c.json(settings, 200);

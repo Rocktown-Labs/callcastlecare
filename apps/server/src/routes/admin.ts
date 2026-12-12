@@ -2008,12 +2008,14 @@ export const adminRoutes = new Hono<AppEnv>()
 
     const settings = await updateCheckoutSettings({
       allowCashCheckout: parsed.data.allowCashCheckout,
+      homesEnabled: parsed.data.homesEnabled,
     });
 
     logger.info(
       {
         adminEmail: c.get("user")?.email ?? null,
         allowCashCheckout: parsed.data.allowCashCheckout,
+        homesEnabled: parsed.data.homesEnabled,
         requestId: c.get("requestId"),
       },
       "admin:checkout_settings_updated"

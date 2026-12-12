@@ -1,3 +1,5 @@
+import type { HomeConfiguration } from "./homes";
+
 export const TimingType = {
   Asap: "asap",
   Scheduled: "scheduled",
@@ -52,6 +54,7 @@ export type CustomerOrderPhase =
 export interface CheckoutPreviewItemInput {
   itemKind: CheckoutItemKind;
   planId?: string;
+  homeConfiguration?: HomeConfiguration;
   homeQuoteId?: number;
   scheduledStartAt?: string;
   scheduledEndAt?: string;

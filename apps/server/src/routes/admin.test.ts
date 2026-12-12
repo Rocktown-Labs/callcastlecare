@@ -137,7 +137,10 @@ describe("admin checkout settings", () => {
     const response = await app.request("/admin/checkout/settings");
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ allowCashCheckout: true });
+    expect(await response.json()).toEqual({
+      allowCashCheckout: true,
+      homesEnabled: true,
+    });
   });
 
   it("returns the current checkout settings", async () => {
@@ -149,7 +152,10 @@ describe("admin checkout settings", () => {
     const response = await app.request("/admin/checkout/settings");
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ allowCashCheckout: false });
+    expect(await response.json()).toEqual({
+      allowCashCheckout: false,
+      homesEnabled: true,
+    });
   });
 
   it("updates the cash checkout setting", async () => {
@@ -160,12 +166,29 @@ describe("admin checkout settings", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ allowCashCheckout: false });
+    expect(await response.json()).toEqual({
+      allowCashCheckout: false,
+      homesEnabled: true,
+    });
     expect(mocks.insertValues).toHaveBeenCalledWith({
       allowCashCheckout: false,
+      homesEnabled: undefined,
       id: 1,
     });
     expect(mocks.insertOnConflictDoUpdate).toHaveBeenCalled();
+  });
+
+  it("returns a disabled Homes flag", async () => {
+    mocks.checkoutSettingsFindFirst.mockResolvedValue({
+      allowCashCheckout: true,
+      homesEnabled: false,
+      id: 1,
+    });
+    const response = await app.request("/admin/checkout/settings");
+    expect(await response.json()).toEqual({
+      allowCashCheckout: true,
+      homesEnabled: false,
+    });
   });
 
   it("rejects an invalid checkout settings payload", async () => {
