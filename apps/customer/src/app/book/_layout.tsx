@@ -16,7 +16,7 @@ const CloseButton = ({ tintColor }: { tintColor?: ColorValue }) => (
     <SymbolView
       name="xmark"
       size={18}
-      tintColor={tintColor ?? colors.ink}
+      tintColor={tintColor ?? colors.text}
       weight="semibold"
     />
   </Pressable>
@@ -38,7 +38,7 @@ export default function BookLayout() {
         headerRight: renderCloseButton,
         headerShadowVisible: false,
         headerStyle: { backgroundColor: colors.background },
-        headerTintColor: colors.ink,
+        headerTintColor: colors.text,
         title: "",
       }}
     />

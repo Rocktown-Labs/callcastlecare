@@ -4,7 +4,7 @@ import { colors } from "@/theme";
 
 export default function TabsLayout() {
   return (
-    <NativeTabs minimizeBehavior="onScrollDown" tintColor={colors.ink}>
+    <NativeTabs minimizeBehavior="onScrollDown" tintColor={colors.lime}>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon md="home" sf="house.fill" />
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>

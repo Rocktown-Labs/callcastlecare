@@ -18,6 +18,8 @@ export interface Service {
   startingCents: number;
   unit: string;
   symbol: SFSymbol;
+  /** What a visit covers, shown as chips on the Services tab. */
+  highlights: readonly string[];
 }
 
 /** Royal Pane pricing starts at $5 a pane on the web catalog. */
@@ -25,6 +27,7 @@ const WINDOW_PANE_STARTING_CENTS = 500;
 
 export const services: readonly Service[] = [
   {
+    highlights: ["Mow", "Edge", "Trim", "Blow off"],
     id: "lawncare",
     name: "Lawn care",
     shortName: "Lawn care",
@@ -34,6 +37,7 @@ export const services: readonly Service[] = [
     unit: "visit",
   },
   {
+    highlights: ["Pickup", "Wash & fold", "Back same day"],
     id: "laundry",
     name: "Laundry",
     shortName: "Laundry",
@@ -43,6 +47,7 @@ export const services: readonly Service[] = [
     unit: "load",
   },
   {
+    highlights: ["Inside or out", "Screens", "1 to 3 stories"],
     id: "window-washing",
     name: "Window washing",
     shortName: "Windows",
@@ -63,6 +68,8 @@ export const getService = (id: ServiceId) => {
 
 export interface ComboPlan {
   id: string;
+  /** How often the crew comes, in a few words. */
+  cadence: string;
   name: string;
   description: string;
   /** Small-lot monthly price; lawn plans scale with lot size at checkout. */
@@ -73,6 +80,7 @@ export interface ComboPlan {
 
 export const comboPlans: readonly ComboPlan[] = [
   {
+    cadence: "Every other week",
     description: "Lawn care and laundry, every other week.",
     fromCents: COMBO_SUBSCRIPTION_PRICES["bi-weekly-royal-duo-small"],
     id: "bi_weekly_royal_duo",
@@ -84,6 +92,7 @@ export const comboPlans: readonly ComboPlan[] = [
     requiredServices: ["lawncare", "laundry"],
   },
   {
+    cadence: "Once a month",
     description: "A monthly mow and exterior window wash.",
     fromCents: COMBO_SUBSCRIPTION_PRICES["monthly-castle-care-small"],
     id: "monthly_castle_care",
@@ -95,6 +104,7 @@ export const comboPlans: readonly ComboPlan[] = [
     requiredServices: ["lawncare", "window-washing"],
   },
   {
+    cadence: "Weekly laundry",
     description: "Weekly laundry plus a monthly window wash.",
     fromCents: COMBO_SUBSCRIPTION_PRICES["royal-linen-panes-duo"],
     id: "royal_linen_panes_duo",
@@ -106,6 +116,7 @@ export const comboPlans: readonly ComboPlan[] = [
     requiredServices: ["laundry", "window-washing"],
   },
   {
+    cadence: "Every service",
     description: "Every service, handled every month.",
     fromCents: COMBO_SUBSCRIPTION_PRICES["crown-estate-trio-small"],
     id: "crown_estate_trio",
@@ -118,6 +129,7 @@ export const comboPlans: readonly ComboPlan[] = [
     requiredServices: ["lawncare", "laundry", "window-washing"],
   },
   {
+    cadence: "Every service, plus bedding",
     description: "The Trio with bedding and inside-and-out windows.",
     fromCents: COMBO_SUBSCRIPTION_PRICES["crown-estate-trio-deluxe-small"],
     id: "crown_estate_trio_deluxe",
@@ -139,6 +151,29 @@ export const getEligiblePlans = (selected: readonly ServiceId[]) => {
       plan.requiredServices.length === chosen.size &&
       plan.requiredServices.every((id) => chosen.has(id))
   );
+};
+
+/**
+ * Subscription plan codes carry a lot size ("crown-estate-trio-small").
+ * Longest ids first so the Deluxe plan is not read as the plain Trio.
+ */
+// A spread copy is sorted in place; Expo Go's Hermes has no toSorted.
+// oxlint-disable-next-line unicorn/no-array-sort
+const plansByIdLength = [...comboPlans].sort(
+  (first, second) => second.id.length - first.id.length
+);
+
+export const getPlanName = (planCode: string) => {
+  const slug = planCode.replaceAll("-", "_");
+  const plan = plansByIdLength.find((item) => slug.startsWith(item.id));
+  if (plan) {
+    return plan.name;
+  }
+  return planCode
+    .split(/[-_]/u)
+    .filter(Boolean)
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(" ");
 };
 
 const CENTS_PER_DOLLAR = 100;

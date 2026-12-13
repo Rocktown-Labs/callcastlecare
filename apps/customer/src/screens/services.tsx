@@ -1,8 +1,13 @@
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { PressScale } from "@/components/press-scale";
+import { Button } from "@/components/button";
+import { PlanCard } from "@/components/plan-card";
+import { Scrim } from "@/components/scrim";
+import { SectionHeader } from "@/components/section-header";
+import { TopFade } from "@/components/top-fade";
 import { useBooking } from "@/lib/booking";
 import { comboPlans, formatDollars, services } from "@/lib/catalog";
 import type { ServiceId } from "@/lib/catalog";
@@ -10,152 +15,154 @@ import { serviceImages } from "@/lib/images";
 import { colors, radius, space, type } from "@/theme";
 
 const styles = StyleSheet.create({
-  content: { gap: space.md, paddingBottom: 120, paddingHorizontal: space.page },
-  display: {
-    ...type.display,
-    color: colors.ink,
-    marginBottom: space.md,
-    marginTop: space.sm,
-  },
-  grid: { flexDirection: "row", gap: space.md },
-  list: { gap: space.sm },
-  planPer: { ...type.caption, color: colors.inkMuted },
-  planPrice: {
-    ...type.headline,
-    color: colors.ink,
-    fontVariant: ["tabular-nums"],
-  },
-  planRow: {
-    alignItems: "center",
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    flexDirection: "row",
-    gap: space.md,
-    padding: space.lg,
-  },
-  planText: { flex: 1 },
-  root: { backgroundColor: colors.background },
-  section: { ...type.title, color: colors.ink, marginTop: space.xxl },
-  tile: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    flex: 1,
-    gap: 4,
-    padding: space.md,
-  },
-  tileDetail: { ...type.caption, color: colors.inkMuted },
-  tileImage: {
-    aspectRatio: 4 / 3,
-    borderRadius: radius.sm,
-    marginBottom: space.sm,
-    width: "100%",
-  },
-  tileName: { ...type.headline, color: colors.ink },
-  tilePrice: {
-    ...type.callout,
-    color: colors.ink,
-    fontWeight: "800",
-    marginTop: space.sm,
-  },
-  wide: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    flexDirection: "row",
+  chip: {
+    ...type.caption,
+    backgroundColor: colors.fillPressed,
+    borderRadius: radius.pill,
+    color: colors.text,
+    fontWeight: "700",
     overflow: "hidden",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
-  wideImage: { width: 150 },
-  wideText: { flex: 1, gap: 4, padding: space.lg },
+  chips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: space.md,
+  },
+  content: {
+    gap: space.lg,
+    paddingBottom: 140,
+    paddingHorizontal: space.page,
+    paddingTop: space.lg,
+  },
+  display: { ...type.display, color: colors.text },
+  footer: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: space.lg,
+  },
+  from: { ...type.caption, color: colors.textSubtle },
+  intro: { ...type.body, color: colors.textMuted, marginTop: 4 },
+  page: { backgroundColor: colors.background },
+  per: { ...type.callout, color: colors.textMuted },
+  plans: { gap: space.lg, marginTop: space.section - space.lg },
+  price: {
+    color: colors.text,
+    fontSize: 26,
+    fontVariant: ["tabular-nums"],
+    fontWeight: "800",
+    letterSpacing: -0.6,
+  },
+  priceRow: { alignItems: "baseline", flexDirection: "row", gap: 3 },
+  screen: { backgroundColor: colors.background, flex: 1 },
+  service: {
+    backgroundColor: colors.raised,
+    borderColor: colors.line,
+    borderCurve: "continuous",
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    height: 340,
+    justifyContent: "flex-end",
+    overflow: "hidden",
+    padding: space.xl,
+  },
+  serviceName: { ...type.title, color: colors.text },
+  tagline: { ...type.callout, color: colors.textMuted, marginTop: 4 },
+  top: { marginBottom: space.sm },
 });
 
 export const ServicesScreen = () => {
+  const insets = useSafeAreaInsets();
   const { update } = useBooking();
-  const book = (ids: readonly ServiceId[]) => {
-    update({ planId: null, services: [...ids] });
+
+  /** Keeps the draft's address and time, swaps in this one service. */
+  const bookService = (id: ServiceId) => {
+    update({ planId: null, services: [id] });
     router.push("/book");
   };
 
-  const [featured, ...rest] = services;
-
   return (
-    <ScrollView
-      contentContainerStyle={styles.content}
-      contentInsetAdjustmentBehavior="automatic"
-      style={styles.root}
-    >
-      <Text accessibilityRole="header" style={styles.display}>
-        Services
-      </Text>
+    <View style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + space.lg },
+        ]}
+        contentInsetAdjustmentBehavior="never"
+        indicatorStyle="white"
+        style={styles.page}
+      >
+        <View style={styles.top}>
+          <Text accessibilityRole="header" style={styles.display}>
+            Services
+          </Text>
+          <Text style={styles.intro}>
+            Book one, or bundle them into a plan.
+          </Text>
+        </View>
 
-      {featured ? (
-        <PressScale
-          accessibilityLabel={`${featured.name}, from ${formatDollars(featured.startingCents)}`}
-          accessibilityRole="button"
-          haptic
-          onPress={() => book([featured.id])}
-          style={styles.wide}
-        >
-          <View style={styles.wideText}>
-            <Text style={styles.tileName}>{featured.name}</Text>
-            <Text style={styles.tileDetail}>{featured.tagline}</Text>
-            <Text style={styles.tilePrice}>
-              from {formatDollars(featured.startingCents)}
-            </Text>
-          </View>
-          <Image
-            contentFit="cover"
-            source={serviceImages[featured.id]}
-            style={styles.wideImage}
-          />
-        </PressScale>
-      ) : null}
-
-      <View style={styles.grid}>
-        {rest.map((service) => (
-          <PressScale
-            accessibilityLabel={`${service.name}, from ${formatDollars(service.startingCents)}`}
-            accessibilityRole="button"
-            haptic
-            key={service.id}
-            onPress={() => book([service.id])}
-            style={styles.tile}
-          >
+        {services.map((service) => (
+          <View key={service.id} style={styles.service}>
             <Image
+              accessibilityIgnoresInvertColors
               contentFit="cover"
               source={serviceImages[service.id]}
-              style={styles.tileImage}
+              style={StyleSheet.absoluteFill}
             />
-            <Text style={styles.tileName}>{service.name}</Text>
-            <Text numberOfLines={2} style={styles.tileDetail}>
-              {service.tagline}
-            </Text>
-          </PressScale>
-        ))}
-      </View>
-
-      <Text accessibilityRole="header" style={styles.section}>
-        Monthly plans
-      </Text>
-      <View style={styles.list}>
-        {comboPlans.map((plan) => (
-          <PressScale
-            accessibilityLabel={`${plan.name}, from ${formatDollars(plan.fromCents)} a month`}
-            accessibilityRole="button"
-            haptic
-            key={plan.id}
-            onPress={() => book(plan.requiredServices)}
-            style={styles.planRow}
-          >
-            <View style={styles.planText}>
-              <Text style={styles.tileName}>{plan.name}</Text>
-              <Text style={styles.tileDetail}>{plan.description}</Text>
+            <Scrim solidAt={0.98} startAt={0.15} />
+            <Text style={styles.serviceName}>{service.name}</Text>
+            <Text style={styles.tagline}>{service.tagline}</Text>
+            <View style={styles.chips}>
+              {service.highlights.map((item) => (
+                <Text key={item} style={styles.chip}>
+                  {item}
+                </Text>
+              ))}
             </View>
-            <Text style={styles.planPrice}>
-              {formatDollars(plan.fromCents)}
-              <Text style={styles.planPer}>/mo</Text>
-            </Text>
-          </PressScale>
+            <View style={styles.footer}>
+              <View>
+                <Text style={styles.from}>from</Text>
+                <View style={styles.priceRow}>
+                  <Text style={styles.price}>
+                    {formatDollars(service.startingCents)}
+                  </Text>
+                  <Text style={styles.per}>/ {service.unit}</Text>
+                </View>
+              </View>
+              <Button
+                compact
+                icon="arrow.right"
+                label={`Book ${service.shortName.toLowerCase()}`}
+                onPress={() => bookService(service.id)}
+              />
+            </View>
+          </View>
         ))}
-      </View>
-    </ScrollView>
+
+        <View style={styles.plans}>
+          <SectionHeader
+            subtitle="Lawn prices are for small lots. Larger lots are priced from your address."
+            title="Monthly plans"
+          />
+          {comboPlans.map((plan) => (
+            <PlanCard
+              key={plan.id}
+              onStart={() => {
+                update({
+                  planId: plan.id,
+                  services: [...plan.requiredServices],
+                });
+                router.push("/book");
+              }}
+              plan={plan}
+            />
+          ))}
+        </View>
+      </ScrollView>
+      <TopFade />
+    </View>
   );
 };

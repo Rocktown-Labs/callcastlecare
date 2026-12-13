@@ -1,4 +1,5 @@
 import { MenuView } from "@expo/ui/community/menu";
+import { Image } from "expo-image";
 import { SymbolView } from "expo-symbols";
 import type { SFSymbol } from "expo-symbols";
 import { useState } from "react";
@@ -6,6 +7,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 
 import { PressScale } from "@/components/press-scale";
+import { Scrim } from "@/components/scrim";
 import { useBooking } from "@/lib/booking";
 import {
   getBookableDays,
@@ -13,29 +15,39 @@ import {
   getOpenSlots,
 } from "@/lib/booking-flow";
 import { formatDollars, services } from "@/lib/catalog";
-import type { ServiceId } from "@/lib/catalog";
 import { formatDayLabel, getCurrentBookingHour } from "@/lib/dates";
 import type { DayOption } from "@/lib/dates";
-import { colors, night, radius, space, type } from "@/theme";
-
-/** Outline glyphs like the web tiles; filled once selected. */
-const tileSymbols: Record<ServiceId, { off: SFSymbol; on: SFSymbol }> = {
-  laundry: { off: "tshirt", on: "tshirt.fill" },
-  lawncare: { off: "leaf", on: "leaf.fill" },
-  "window-washing": { off: "square.grid.2x2", on: "square.grid.2x2.fill" },
-};
+import { serviceImages } from "@/lib/images";
+import { colors, radius, space, type } from "@/theme";
 
 const ROW_HEIGHT = 58;
 const BADGE_SIZE = 32;
+const TILE_HEIGHT = 128;
 
 const styles = StyleSheet.create({
   badge: {
     alignItems: "center",
-    backgroundColor: night.field,
+    backgroundColor: colors.fill,
     borderRadius: radius.pill,
     height: BADGE_SIZE,
     justifyContent: "center",
     width: BADGE_SIZE,
+  },
+  check: {
+    alignItems: "center",
+    backgroundColor: colors.lime,
+    borderRadius: radius.pill,
+    height: 22,
+    justifyContent: "center",
+    position: "absolute",
+    right: 8,
+    top: 8,
+    width: 22,
+  },
+  checkOff: {
+    backgroundColor: colors.scrimSoft,
+    borderColor: colors.lineStrong,
+    borderWidth: 1.5,
   },
   cta: {
     alignItems: "center",
@@ -45,22 +57,22 @@ const styles = StyleSheet.create({
     gap: space.sm,
     height: 56,
     justifyContent: "center",
-    marginTop: space.xl,
+    marginTop: space.lg,
   },
-  ctaIdle: { backgroundColor: night.field },
+  ctaIdle: { backgroundColor: colors.limeGlow },
   ctaReady: { backgroundColor: colors.lime },
   ctaText: { ...type.headline, fontWeight: "800" },
-  ctaTextIdle: { color: night.textMuted },
-  ctaTextReady: { color: colors.ink },
+  ctaTextIdle: { color: colors.lime },
+  ctaTextReady: { color: colors.limeInk },
   footnote: {
     ...type.caption,
-    color: night.textSubtle,
+    color: colors.textSubtle,
     marginTop: space.md,
     textAlign: "center",
   },
   group: {
-    backgroundColor: night.field,
-    borderColor: night.line,
+    backgroundColor: colors.fill,
+    borderColor: colors.line,
     borderCurve: "continuous",
     borderRadius: radius.md,
     borderWidth: 1,
@@ -68,7 +80,7 @@ const styles = StyleSheet.create({
   },
   input: {
     ...type.body,
-    color: night.text,
+    color: colors.text,
     flex: 1,
     height: ROW_HEIGHT,
   },
@@ -80,41 +92,31 @@ const styles = StyleSheet.create({
     height: ROW_HEIGHT,
     paddingHorizontal: space.md,
   },
-  rowLabel: { ...type.body, color: night.text, flex: 1 },
+  rowLabel: { ...type.body, color: colors.text, flex: 1 },
   separator: {
-    backgroundColor: night.line,
+    backgroundColor: colors.line,
     height: StyleSheet.hairlineWidth,
     marginLeft: space.md + BADGE_SIZE + space.md,
   },
-  subtitle: { ...type.callout, color: night.textMuted, marginTop: space.xs },
+  subtitle: { ...type.callout, color: colors.textMuted, marginTop: space.xs },
   tile: {
-    alignItems: "center",
-    backgroundColor: night.field,
-    borderColor: night.line,
+    backgroundColor: colors.fill,
+    borderColor: colors.line,
     borderCurve: "continuous",
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 2,
     flex: 1,
-    gap: 6,
-    paddingBottom: space.md,
-    paddingTop: space.lg,
+    height: TILE_HEIGHT,
+    justifyContent: "flex-end",
+    overflow: "hidden",
+    padding: 10,
   },
-  tileBadge: {
-    alignItems: "center",
-    backgroundColor: night.fieldPressed,
-    borderRadius: radius.pill,
-    height: 44,
-    justifyContent: "center",
-    marginBottom: 4,
-    width: 44,
-  },
-  tileBadgeOn: { backgroundColor: colors.lime },
-  tileName: { ...type.callout, color: night.text, fontWeight: "700" },
-  tileOn: { backgroundColor: night.limeGlow, borderColor: colors.lime },
-  tilePrice: { ...type.caption, color: night.textSubtle },
+  tileName: { ...type.callout, color: colors.text, fontWeight: "800" },
+  tileOn: { borderColor: colors.lime },
+  tilePrice: { ...type.caption, color: colors.textMuted, marginTop: 1 },
   tiles: { flexDirection: "row", gap: space.sm, marginTop: space.lg },
-  title: { ...type.title, color: night.text },
-  value: { ...type.body, color: night.textMuted },
+  title: { ...type.title, color: colors.text },
+  value: { ...type.body, color: colors.textMuted },
   valueEmpty: { color: colors.lime, fontWeight: "600" },
 });
 
@@ -194,7 +196,7 @@ const MenuRow = ({
         <SymbolView
           name="chevron.up.chevron.down"
           size={11}
-          tintColor={value ? night.textSubtle : colors.lime}
+          tintColor={value ? colors.textSubtle : colors.lime}
           weight="semibold"
         />
       </View>
@@ -243,7 +245,6 @@ export const BookingCard = ({ onSubmit }: BookingCardProps) => {
       <View style={styles.tiles}>
         {services.map((service) => {
           const selected = draft.services.includes(service.id);
-          const symbol = tileSymbols[service.id];
           return (
             <PressScale
               accessibilityLabel={`${service.name}, from ${formatDollars(service.startingCents)}`}
@@ -254,12 +255,22 @@ export const BookingCard = ({ onSubmit }: BookingCardProps) => {
               onPress={() => toggleService(service.id)}
               style={[styles.tile, selected && styles.tileOn]}
             >
-              <View style={[styles.tileBadge, selected && styles.tileBadgeOn]}>
-                <SymbolView
-                  name={selected ? symbol.on : symbol.off}
-                  size={20}
-                  tintColor={selected ? colors.ink : night.text}
-                />
+              <Image
+                accessibilityIgnoresInvertColors
+                contentFit="cover"
+                source={serviceImages[service.id]}
+                style={StyleSheet.absoluteFill}
+              />
+              <Scrim startAt={0.2} />
+              <View style={[styles.check, !selected && styles.checkOff]}>
+                {selected ? (
+                  <SymbolView
+                    name="checkmark"
+                    size={11}
+                    tintColor={colors.limeInk}
+                    weight="heavy"
+                  />
+                ) : null}
               </View>
               <Text numberOfLines={1} style={styles.tileName}>
                 {service.shortName}
@@ -289,7 +300,7 @@ export const BookingCard = ({ onSubmit }: BookingCardProps) => {
             keyboardAppearance="dark"
             onChangeText={(address) => update({ address })}
             placeholder="Service address"
-            placeholderTextColor={night.textSubtle}
+            placeholderTextColor={colors.textSubtle}
             selectionColor={colors.lime}
             style={styles.input}
             textContentType="fullStreetAddress"
@@ -350,13 +361,13 @@ export const BookingCard = ({ onSubmit }: BookingCardProps) => {
           <SymbolView
             name="arrow.right"
             size={16}
-            tintColor={colors.ink}
+            tintColor={colors.limeInk}
             weight="bold"
           />
         ) : null}
       </PressScale>
       <Text style={styles.footnote}>
-        Every visit gets a 2-hour arrival window. We guide the details next.
+        2-hour arrival windows. Exact price before you pay.
       </Text>
     </View>
   );

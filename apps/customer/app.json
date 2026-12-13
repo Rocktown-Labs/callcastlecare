@@ -3,7 +3,7 @@
     "name": "CastleCare",
     "slug": "callcastlecare",
     "scheme": "callcastlecare",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "ios": {
@@ -16,7 +16,12 @@
     "web": {
       "bundler": "metro"
     },
-    "plugins": ["expo-router", "expo-web-browser", "expo-image"],
+    "plugins": [
+      "expo-router",
+      "expo-web-browser",
+      "expo-image",
+      "expo-secure-store"
+    ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true

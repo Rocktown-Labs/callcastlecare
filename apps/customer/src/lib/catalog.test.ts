@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDollars, getEligiblePlans, getService } from "./catalog";
+import {
+  formatDollars,
+  getEligiblePlans,
+  getPlanName,
+  getService,
+} from "./catalog";
 import { buildCheckoutUrl } from "./checkout-url";
 import { formatDayLabel, getUpcomingDays } from "./dates";
 
@@ -91,5 +96,21 @@ describe("dates", () => {
 
   it("formats a stored date", () => {
     expect(formatDayLabel("2026-12-19")).toBe("Sat, Dec 19");
+  });
+});
+
+describe("getPlanName", () => {
+  it("names combo plans from their sized plan codes", () => {
+    expect(getPlanName("crown-estate-trio-small")).toBe("Crown Estate Trio");
+    expect(getPlanName("crown-estate-trio-deluxe-large")).toBe(
+      "Crown Estate Trio Deluxe"
+    );
+    expect(getPlanName("royal-linen-panes-duo")).toBe(
+      "Royal Linen & Panes Duo"
+    );
+  });
+
+  it("title-cases codes outside the combo catalog", () => {
+    expect(getPlanName("groundskeeper-monthly")).toBe("Groundskeeper Monthly");
   });
 });

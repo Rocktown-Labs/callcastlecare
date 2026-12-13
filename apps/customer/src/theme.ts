@@ -1,28 +1,30 @@
-/** CastleCare design tokens. One source for color, space, radius and type. */
+/**
+ * CastleCare design tokens. The app is dark everywhere, matching the web
+ * hero and the brand's night photography: navy ground, white type, lime
+ * for the one thing to do next.
+ */
 export const colors = {
-  background: "#ffffff",
-  ink: "#080c16",
-  inkMuted: "#5b6472",
-  inkSubtle: "#8a93a0",
-  lime: "#a3e635",
-  limeDeep: "#4d7c0f",
-  limeSoft: "#ecfccb",
-  line: "#e6e8ec",
-  surface: "#f3f4f6",
-  surfacePressed: "#e8eaee",
-  white: "#ffffff",
-} as const;
-
-/** Dark surfaces for the booking hero, matching the web hero. */
-export const night = {
+  /** App background, the web hero's navy. */
   background: "#080c16",
-  field: "rgba(255, 255, 255, 0.06)",
-  fieldPressed: "rgba(255, 255, 255, 0.10)",
-  limeGlow: "rgba(163, 230, 53, 0.14)",
+  danger: "#fb7185",
+  /** Controls and rows inside a raised card. */
+  fill: "rgba(255, 255, 255, 0.06)",
+  fillPressed: "rgba(255, 255, 255, 0.11)",
+  lime: "#a3e635",
+  limeGlow: "rgba(163, 230, 53, 0.13)",
+  /** Text and icons placed on lime. */
+  limeInk: "#0b1205",
+  limeLine: "rgba(163, 230, 53, 0.55)",
   line: "rgba(255, 255, 255, 0.08)",
+  lineStrong: "rgba(255, 255, 255, 0.16)",
+  /** Cards that sit on the background. */
   raised: "#0f1522",
+  /** Photo scrims: transparent to the background navy. */
+  scrimClear: "rgba(8, 12, 22, 0)",
+  scrimSoft: "rgba(8, 12, 22, 0.55)",
+  scrimSolid: "rgba(8, 12, 22, 0.94)",
   text: "#ffffff",
-  textMuted: "rgba(255, 255, 255, 0.64)",
+  textMuted: "rgba(255, 255, 255, 0.66)",
   textSubtle: "rgba(255, 255, 255, 0.42)",
 } as const;
 
@@ -30,7 +32,7 @@ export const space = {
   lg: 16,
   md: 12,
   page: 20,
-  section: 32,
+  section: 36,
   sm: 8,
   xl: 20,
   xs: 4,
@@ -42,14 +44,27 @@ export const radius = {
   md: 18,
   pill: 999,
   sm: 12,
+  xl: 30,
 } as const;
 
 export const type = {
-  body: { fontSize: 16, fontWeight: "400" },
+  body: { fontSize: 16, fontWeight: "400", lineHeight: 22 },
   callout: { fontSize: 15, fontWeight: "500" },
   caption: { fontSize: 13, fontWeight: "500" },
   display: { fontSize: 34, fontWeight: "800", letterSpacing: -0.8 },
+  eyebrow: {
+    fontSize: 12,
+    fontWeight: "800",
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+  },
   headline: { fontSize: 17, fontWeight: "700", letterSpacing: -0.2 },
+  hero: {
+    fontSize: 40,
+    fontWeight: "800",
+    letterSpacing: -1.2,
+    lineHeight: 42,
+  },
   title: { fontSize: 24, fontWeight: "800", letterSpacing: -0.5 },
 } as const;
 

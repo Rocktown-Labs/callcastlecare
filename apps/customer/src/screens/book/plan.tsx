@@ -12,7 +12,7 @@ import { colors, radius, space, type } from "@/theme";
 const styles = StyleSheet.create({
   badge: {
     alignItems: "center",
-    backgroundColor: colors.ink,
+    backgroundColor: colors.lime,
     borderRadius: radius.pill,
     height: 24,
     justifyContent: "center",
@@ -22,7 +22,9 @@ const styles = StyleSheet.create({
     width: 24,
   },
   card: {
+    backgroundColor: colors.raised,
     borderColor: colors.line,
+    borderCurve: "continuous",
     borderRadius: radius.lg,
     borderWidth: 2,
     gap: space.md,
@@ -33,26 +35,26 @@ const styles = StyleSheet.create({
     gap: space.md,
     justifyContent: "space-between",
   },
-  cardSelected: { borderColor: colors.ink },
-  description: { ...type.caption, color: colors.inkMuted, marginTop: 2 },
-  footnote: { ...type.caption, color: colors.inkSubtle },
+  cardSelected: { backgroundColor: colors.limeGlow, borderColor: colors.lime },
+  description: { ...type.callout, color: colors.textMuted, marginTop: 2 },
+  footnote: { ...type.caption, color: colors.textSubtle },
   include: { alignItems: "center", flexDirection: "row", gap: space.sm },
-  includeLabel: { ...type.callout, color: colors.ink },
+  includeLabel: { ...type.callout, color: colors.text },
   includes: {
     borderTopColor: colors.line,
     borderTopWidth: StyleSheet.hairlineWidth,
     gap: space.sm,
     paddingTop: space.md,
   },
-  name: { ...type.headline, color: colors.ink },
-  per: { ...type.caption, color: colors.inkMuted },
-  price: { ...type.title, color: colors.ink, fontVariant: ["tabular-nums"] },
+  name: { ...type.headline, color: colors.text },
+  per: { ...type.caption, color: colors.textSubtle },
+  price: { ...type.title, color: colors.text, fontVariant: ["tabular-nums"] },
   priceBlock: { alignItems: "flex-end" },
   quantity: {
     ...type.caption,
-    backgroundColor: colors.limeSoft,
+    backgroundColor: colors.limeGlow,
     borderRadius: 6,
-    color: colors.limeDeep,
+    color: colors.lime,
     fontWeight: "800",
     overflow: "hidden",
     paddingHorizontal: 6,
@@ -60,14 +62,14 @@ const styles = StyleSheet.create({
   },
   radio: {
     alignItems: "center",
-    borderColor: colors.line,
+    borderColor: colors.lineStrong,
     borderRadius: radius.pill,
     borderWidth: 2,
     height: 24,
     justifyContent: "center",
     width: 24,
   },
-  radioOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  radioOn: { backgroundColor: colors.lime, borderColor: colors.lime },
   titleBlock: { flex: 1 },
 });
 
@@ -77,7 +79,7 @@ const Selected = ({ on }: { on: boolean }) => (
       <SymbolView
         name="checkmark"
         size={12}
-        tintColor={colors.lime}
+        tintColor={colors.limeInk}
         weight="bold"
       />
     ) : null}
@@ -149,7 +151,7 @@ export const BookPlanStep = () => {
                 <SymbolView
                   name="checkmark"
                   size={12}
-                  tintColor={colors.lime}
+                  tintColor={colors.limeInk}
                   weight="bold"
                 />
               </View>

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { PrimaryButton } from "@/components/primary-button";
+import { Button } from "@/components/button";
 import { colors, space, type } from "@/theme";
 
 const styles = StyleSheet.create({
@@ -18,14 +18,14 @@ const styles = StyleSheet.create({
   progress: { flexDirection: "row", gap: 6, marginBottom: space.xl },
   root: { backgroundColor: colors.background, flex: 1 },
   segment: {
-    backgroundColor: colors.line,
+    backgroundColor: colors.fillPressed,
     borderRadius: 2,
     flex: 1,
     height: 4,
   },
-  segmentDone: { backgroundColor: colors.ink },
-  subtitle: { ...type.body, color: colors.inkMuted, marginTop: space.sm },
-  title: { ...type.title, color: colors.ink },
+  segmentDone: { backgroundColor: colors.lime },
+  subtitle: { ...type.body, color: colors.textMuted, marginTop: space.sm },
+  title: { ...type.display, color: colors.text },
 });
 
 interface StepScreenProps {
@@ -58,6 +58,7 @@ export const StepScreen = ({
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
         keyboardDismissMode="interactive"
+        indicatorStyle="white"
         keyboardShouldPersistTaps="handled"
       >
         <View
@@ -80,8 +81,9 @@ export const StepScreen = ({
       <View
         style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}
       >
-        <PrimaryButton
+        <Button
           disabled={continueDisabled}
+          icon="arrow.right"
           label={continueLabel}
           onPress={onContinue}
         />

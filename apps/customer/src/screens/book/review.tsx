@@ -20,21 +20,24 @@ import { formatDayLabel } from "@/lib/dates";
 import { colors, radius, space, type } from "@/theme";
 
 const styles = StyleSheet.create({
-  edit: { ...type.callout, color: colors.limeDeep, fontWeight: "700" },
+  edit: { ...type.callout, color: colors.lime, fontWeight: "700" },
   group: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.raised,
+    borderColor: colors.line,
+    borderCurve: "continuous",
     borderRadius: radius.lg,
+    borderWidth: 1,
     overflow: "hidden",
   },
   note: {
     alignItems: "flex-start",
-    backgroundColor: colors.limeSoft,
+    backgroundColor: colors.limeGlow,
     borderRadius: radius.md,
     flexDirection: "row",
     gap: space.md,
     padding: space.lg,
   },
-  noteText: { ...type.caption, color: colors.ink, flex: 1, lineHeight: 19 },
+  noteText: { ...type.callout, color: colors.text, flex: 1, lineHeight: 21 },
   row: {
     alignItems: "center",
     borderBottomColor: colors.line,
@@ -43,9 +46,9 @@ const styles = StyleSheet.create({
     gap: space.md,
     padding: space.lg,
   },
-  rowLabel: { ...type.caption, color: colors.inkMuted },
+  rowLabel: { ...type.caption, color: colors.textSubtle },
   rowText: { flex: 1 },
-  rowValue: { ...type.callout, color: colors.ink, marginTop: 2 },
+  rowValue: { ...type.callout, color: colors.text, marginTop: 2 },
 });
 
 interface SummaryRowProps {
@@ -63,7 +66,7 @@ const SummaryRow = ({ label, onEdit, symbol, value }: SummaryRowProps) => (
     onPress={onEdit}
     style={styles.row}
   >
-    <SymbolView name={symbol} size={20} tintColor={colors.ink} />
+    <SymbolView name={symbol} size={20} tintColor={colors.lime} />
     <View style={styles.rowText}>
       <Text style={styles.rowLabel}>{label}</Text>
       <Text style={styles.rowValue}>{value}</Text>
@@ -83,7 +86,7 @@ export const BookReviewStep = () => {
 
   const openCheckout = async () => {
     await WebBrowser.openBrowserAsync(buildCheckoutUrl(draft), {
-      controlsColor: colors.ink,
+      controlsColor: colors.lime,
       presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
     });
   };
@@ -131,7 +134,7 @@ export const BookReviewStep = () => {
       </View>
 
       <View style={styles.note}>
-        <SymbolView name="lock.fill" size={16} tintColor={colors.limeDeep} />
+        <SymbolView name="lock.fill" size={16} tintColor={colors.lime} />
         <Text style={styles.noteText}>
           {plan
             ? "Your plan starts at checkout, where you confirm the monthly price for your lot and add contact details."
