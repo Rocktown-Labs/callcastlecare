@@ -1,12 +1,17 @@
 import { configureAuth } from "@callcastlecare/auth";
 import type { AuthConfig } from "@callcastlecare/auth";
-import { configureDatabase, db } from "@callcastlecare/db";
+import {
+  configureDatabase,
+  db,
+  runWithDatabaseScope,
+} from "@callcastlecare/db";
 import { setRuntimeEnvSource } from "@callcastlecare/env/server";
 import type { ExportedHandlerQueueHandler } from "@cloudflare/workers-types";
 
 import { logger } from "./lib/logger";
 import { configureQueue } from "./lib/queue";
 import type { QueueMessageEnvelope } from "./lib/queue";
+import { resolveWorkerRuntimeEnv } from "./lib/runtime-env";
 import type { AppEnv } from "./types";
 import { runDispatchRetryWorkflow } from "./workflows/dispatch-retry";
 import type { DispatchRetryPayload } from "./workflows/dispatch-retry";
@@ -15,11 +20,14 @@ import type { OutboxDeliveryPayload } from "./workflows/outbox-delivery";
 import { runTipReleaseWorkflow } from "./workflows/tip-release";
 import type { TipReleasePayload } from "./workflows/tip-release";
 
-type WorkerConfigResult = { ok: true } | { ok: false; error: string };
+type WorkerConfigResult =
+  | { databaseUrl: string; ok: true }
+  | { error: string; ok: false };
 
 const configureWorkerServices = (env: unknown): WorkerConfigResult => {
-  const record = env as Record<string, string | undefined>;
-  const databaseUrl = record.DATABASE_URL;
+  const { databaseUrl, runtimeEnv } = resolveWorkerRuntimeEnv(
+    env as Record<string, unknown> | undefined
+  );
 
   if (!databaseUrl) {
     return { error: "DATABASE_URL is not configured", ok: false };
@@ -27,18 +35,18 @@ const configureWorkerServices = (env: unknown): WorkerConfigResult => {
 
   try {
     configureDatabase(databaseUrl);
-    configureAuth(record as unknown as AuthConfig, db);
+    configureAuth(runtimeEnv as unknown as AuthConfig, db);
     configureQueue(
-      (record as Record<string, unknown>).QUEUE as Queue | undefined
+      (runtimeEnv as Record<string, unknown>).QUEUE as Queue | undefined
     );
-    setRuntimeEnvSource(record);
+    setRuntimeEnvSource(runtimeEnv);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logger.error({ error: message }, "queue:configuration_failed");
     return { error: message, ok: false };
   }
 
-  return { ok: true };
+  return { databaseUrl, ok: true };
 };
 
 const handleMessage = async (envelope: QueueMessageEnvelope<unknown>) => {
@@ -74,21 +82,23 @@ export const handleQueueBatch: ExportedHandlerQueueHandler<
     return;
   }
 
-  await Promise.all(
-    batch.messages.map(async (message) => {
-      try {
-        await handleMessage(message.body);
-      } catch (error) {
-        logger.error(
-          {
-            error: error instanceof Error ? error.message : String(error),
-            messageId: message.id,
-            topic: message.body.topic,
-          },
-          "queue:message:failed"
-        );
-        message.retry();
-      }
-    })
-  );
+  await runWithDatabaseScope(config.databaseUrl, async () => {
+    await Promise.all(
+      batch.messages.map(async (message) => {
+        try {
+          await handleMessage(message.body);
+        } catch (error) {
+          logger.error(
+            {
+              error: error instanceof Error ? error.message : String(error),
+              messageId: message.id,
+              topic: message.body.topic,
+            },
+            "queue:message:failed"
+          );
+          message.retry();
+        }
+      })
+    );
+  });
 };

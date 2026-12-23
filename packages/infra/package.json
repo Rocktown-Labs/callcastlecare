@@ -12,7 +12,8 @@
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",
     "dev": "alchemy dev",
-    "plan": "alchemy plan"
+    "plan": "alchemy plan",
+    "test": "vitest run"
   },
   "dependencies": {
     "zod": "catalog:"

@@ -1,44 +1,42 @@
 import * as Alchemy from "alchemy";
 import * as Cloudflare from "alchemy/Cloudflare";
+import * as RemovalPolicy from "alchemy/RemovalPolicy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 
-const mediaBucket = Cloudflare.R2.Bucket("media", {
-  cors: [
-    {
-      allowedHeaders: ["content-type"],
-      allowedMethods: ["GET", "PUT"],
-      allowedOrigins: ["*"],
-    },
-  ],
-});
+import {
+  API_DOMAIN,
+  DEFAULT_PARENT_STAGE,
+  WEB_DOMAIN,
+  WEB_WWW_DOMAIN,
+  getCorsOrigins,
+  getHyperdriveId,
+  getPreviewName,
+  getStripeWebhookOrigin,
+  isPreviewStage,
+  isProductionStage,
+} from "./stage";
 
-const jobQueue = Cloudflare.Queues.Queue("jobs");
+const createSharedEnv = (
+  stage: string,
+  options: { hasHyperdrive: boolean }
+) => {
+  const hasDatabaseUrl = Boolean(
+    process.env.DATABASE_URL && process.env.DATABASE_URL.length > 0
+  );
 
-const WEB_DOMAIN = "callcastlecare.com";
-const WEB_WWW_DOMAIN = `www.${WEB_DOMAIN}`;
-const API_DOMAIN = `api.${WEB_DOMAIN}`;
-const WEB_ORIGIN = `https://${WEB_DOMAIN}`;
-const API_ORIGIN = `https://${API_DOMAIN}`;
-
-export const server = Cloudflare.Worker("castlecare-server", {
-  compatibility: {
-    flags: ["nodejs_compat"],
-  },
-  dev: {
-    port: 3000,
-  },
-  domain: API_DOMAIN,
-  env: {
+  return {
     ADMIN_EMAIL: Config.String("ADMIN_EMAIL").pipe(
       Config.withDefault("cg@rocktownlabs.com")
     ),
     BETTER_AUTH_SECRET: Config.Redacted("BETTER_AUTH_SECRET"),
     BETTER_AUTH_URL: Cloudflare.Worker.URL,
     CORS_ORIGIN: Config.String("CORS_ORIGIN").pipe(
-      Config.withDefault(WEB_ORIGIN)
+      Config.withDefault(getCorsOrigins(stage))
     ),
-    DATABASE_URL: Config.Redacted("DATABASE_URL"),
+    ...(options.hasHyperdrive && !hasDatabaseUrl
+      ? {}
+      : { DATABASE_URL: Config.Redacted("DATABASE_URL") }),
     GOOGLE_CLIENT_ID: Config.String("GOOGLE_CLIENT_ID").pipe(
       Config.withDefault("")
     ),
@@ -46,7 +44,6 @@ export const server = Cloudflare.Worker("castlecare-server", {
       Config.withDefault("")
     ),
     LOG_LEVEL: Config.String("LOG_LEVEL").pipe(Config.withDefault("info")),
-    MEDIA_BUCKET: mediaBucket,
     NODE_ENV: Config.String("NODE_ENV").pipe(Config.withDefault("production")),
     PLATFORM_FEE_BPS: Config.String("PLATFORM_FEE_BPS").pipe(
       Config.withDefault("0")
@@ -54,7 +51,6 @@ export const server = Cloudflare.Worker("castlecare-server", {
     PROVIDER_PAYOUT_BPS: Config.String("PROVIDER_PAYOUT_BPS").pipe(
       Config.withDefault("6000")
     ),
-    QUEUE: jobQueue,
     RADAR_API_KEY: Config.String("RADAR_API_KEY").pipe(Config.withDefault("")),
     RAPIDAPI_KEY: Config.String("RAPIDAPI_KEY").pipe(Config.withDefault("")),
     RAPIDAPI_ZILLOW_HOST: Config.String("RAPIDAPI_ZILLOW_HOST").pipe(
@@ -88,18 +84,88 @@ export const server = Cloudflare.Worker("castlecare-server", {
       Config.withDefault("")
     ),
     STRIPE_WEBHOOK_BASE_URL: Config.String("STRIPE_WEBHOOK_BASE_URL").pipe(
-      Config.withDefault(API_ORIGIN)
+      Config.withDefault(getStripeWebhookOrigin(stage))
     ),
     STRIPE_WEBHOOK_PUBLIC_URL: Config.String("STRIPE_WEBHOOK_PUBLIC_URL").pipe(
-      Config.withDefault(API_ORIGIN)
+      Config.withDefault(getStripeWebhookOrigin(stage))
     ),
     STRIPE_WEBHOOK_SECRET: Config.String("STRIPE_WEBHOOK_SECRET").pipe(
       Config.withDefault("")
     ),
-  },
-  main: "../../apps/server/src/worker.ts",
-  name: "castlecare-server",
-});
+  };
+};
+
+export const server = Cloudflare.Worker(
+  "castlecare-server",
+  Effect.gen(function* castlecareServer() {
+    const { stage } = yield* Alchemy.Stack;
+    const previewStage = isPreviewStage(stage);
+    const productionStage = isProductionStage(stage);
+    const parentStage =
+      process.env.ALCHEMY_PARENT_STAGE || DEFAULT_PARENT_STAGE;
+
+    const mediaBucket = previewStage
+      ? Cloudflare.R2.Bucket.ref("media", { stage: parentStage })
+      : yield* Cloudflare.R2.Bucket("media", {
+          cors: [
+            {
+              allowedHeaders: ["content-type"],
+              allowedMethods: ["GET", "PUT"],
+              allowedOrigins: ["*"],
+            },
+          ],
+        }).pipe(RemovalPolicy.retain(productionStage));
+
+    const jobQueue = previewStage
+      ? Cloudflare.Queues.Queue.ref("jobs", { stage: parentStage })
+      : yield* Cloudflare.Queues.Queue("jobs").pipe(
+          RemovalPolicy.retain(productionStage)
+        );
+
+    const hyperdriveId = getHyperdriveId(stage);
+    const env = {
+      ...createSharedEnv(stage, { hasHyperdrive: Boolean(hyperdriveId) }),
+      MEDIA_BUCKET: mediaBucket,
+      QUEUE: jobQueue,
+    };
+
+    if (previewStage) {
+      const parentServer = yield* Cloudflare.Worker.ref("castlecare-server", {
+        stage: parentStage,
+      });
+      const prNumber = process.env.PULL_REQUEST;
+
+      return {
+        compatibility: {
+          flags: ["nodejs_compat"],
+        },
+        env,
+        main: "../../apps/server/src/worker.ts",
+        preview: {
+          name: getPreviewName(stage),
+          of: parentServer,
+          ...(prNumber ? { message: `PR #${prNumber}` } : {}),
+        },
+      };
+    }
+
+    return {
+      compatibility: {
+        flags: ["nodejs_compat"],
+      },
+      dev: {
+        port: 3000,
+      },
+      domain: {
+        name: API_DOMAIN,
+        previews: true,
+      },
+      env,
+      main: "../../apps/server/src/worker.ts",
+      name: "castlecare-server",
+    };
+  })
+);
 
 export type ServerEnv = Cloudflare.InferEnv<typeof server>;
 
@@ -110,24 +176,66 @@ export default Alchemy.Stack(
     state: Cloudflare.state(),
   },
   Effect.gen(function* callcastlecare() {
-    const serverWorker = yield* server;
-    const webWorker = yield* Cloudflare.Website.Vite("web", {
-      compatibility: {
-        flags: ["nodejs_compat"],
-      },
-      dev: {
-        port: 3001,
-      },
-      domain: {
-        name: WEB_DOMAIN,
-        redirects: [WEB_WWW_DOMAIN],
-      },
-      env: {
-        VITE_SERVER_URL: serverWorker.url.as<string>(),
-      },
-      name: "castlecare-web",
-      rootDir: "../../apps/web",
-    });
+    const { stage } = yield* Alchemy.Stack;
+    const previewStage = isPreviewStage(stage);
+    const productionStage = isProductionStage(stage);
+    const parentStage =
+      process.env.ALCHEMY_PARENT_STAGE || DEFAULT_PARENT_STAGE;
+
+    const serverWorker = yield* server.pipe(
+      RemovalPolicy.retain(productionStage)
+    );
+
+    const hyperdriveId = getHyperdriveId(stage);
+    if (hyperdriveId) {
+      yield* serverWorker.bind("hyperdrive", {
+        bindings: [
+          {
+            id: hyperdriveId,
+            name: "HYPERDRIVE",
+            type: "hyperdrive",
+          },
+        ],
+      });
+    }
+
+    const webWorker = previewStage
+      ? yield* Cloudflare.Website.Vite("web", {
+          compatibility: {
+            flags: ["nodejs_compat"],
+          },
+          env: {
+            VITE_NOINDEX: "true",
+            VITE_SERVER_URL: serverWorker.url.as<string>(),
+          },
+          preview: {
+            name: getPreviewName(stage),
+            of: yield* Cloudflare.Worker.ref("web", { stage: parentStage }),
+            ...(process.env.PULL_REQUEST
+              ? { message: `PR #${process.env.PULL_REQUEST}` }
+              : {}),
+          },
+          rootDir: "../../apps/web",
+        })
+      : yield* Cloudflare.Website.Vite("web", {
+          compatibility: {
+            flags: ["nodejs_compat"],
+          },
+          dev: {
+            port: 3001,
+          },
+          domain: {
+            name: WEB_DOMAIN,
+            previews: true,
+            redirects: [WEB_WWW_DOMAIN],
+          },
+          env: {
+            VITE_NOINDEX: "false",
+            VITE_SERVER_URL: serverWorker.url.as<string>(),
+          },
+          name: "castlecare-web",
+          rootDir: "../../apps/web",
+        }).pipe(RemovalPolicy.retain(productionStage));
 
     return {
       serverUrl: serverWorker.url,
