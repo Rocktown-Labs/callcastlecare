@@ -177,7 +177,7 @@ export const serviceCatalog: ServiceCatalogItem[] = [
     ],
     priceUnit: "visit",
     seoDescription:
-      "Book driveway pressure washing and house soft washing in Arkansas with CastleCare. Fixed prices by size and a live price before you share contact details.",
+      "Book driveway pressure washing and house soft washing in Arkansas with CastleCare. Fixed prices by size and a live price that updates as you book.",
     shortName: "Pressure Washing",
     startingPrice: 149,
     subscriptionInfo: "One-time visits with package pricing",
@@ -339,9 +339,9 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
   },
   "pressure-washing": {
     aiAnswer:
-      "CastleCare offers driveway pressure washing and low-pressure house soft washing in Arkansas. Customers draw their driveway on an aerial view or pick a size, see a fixed price before sharing contact details, add photos, and reserve a 2-hour window with a $50 deposit.",
+      "CastleCare offers driveway pressure washing and low-pressure house soft washing in Arkansas. Customers draw their driveway on an aerial view or pick a size, see a fixed price update live as they book, add photos, and reserve a 2-hour window with a $50 deposit.",
     bookingPrefill:
-      "The booking flow opens with Pressure Washing selected, then shows the driveway drawing tool, house size, add-ons, and a live price before contact details.",
+      "The booking flow opens with Pressure Washing selected, then asks for contact details and shows the driveway drawing tool, house size, add-ons, and a live price.",
     cityExpansionNote:
       "Pressure washing starts with Arkansas coverage and grows as trained crews are added in new cities.",
     faq: [
@@ -372,10 +372,10 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
     headline: "Driveway Pressure Washing and House Soft Wash",
     heroAlt: "CastleCare service van ready for an exterior cleaning visit",
     intro:
-      "Pick the driveway, the house, or both. See a fixed price by size before you share contact details. Book both and save with the Full Castle Exterior package.",
+      "Pick the driveway, the house, or both. See a fixed price by size right in the booking form. Book both and save with the Full Castle Exterior package.",
     localProof: [
       "Fixed prices by size",
-      "Price shown before contact details",
+      "Live price while you book",
       "$50 appointment deposit",
     ],
     primaryKeyword: "pressure washing in Arkansas",
@@ -387,7 +387,7 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
       },
       {
         description:
-          "See your price, package savings, and add-ons before you share contact details.",
+          "See your price, package savings, and add-ons update live as you answer.",
         title: "See your price",
       },
       {

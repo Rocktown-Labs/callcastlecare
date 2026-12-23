@@ -251,13 +251,15 @@ const PhotoSection = ({
   usePressureWashingPhotoStoreVersion();
 
   const addFiles = (files: File[]) => {
-    // Apply the cap before adding files to the in-memory store.
-    const remaining = Math.max(0, MAX_PRESSURE_WASHING_PHOTOS - photos.length);
+    // Drop entries whose file was lost on reload, then apply the cap before
+    // adding files to the in-memory store.
+    const kept = photos.filter(({ id }) => getPressureWashingPhotoFile(id));
+    const remaining = Math.max(0, MAX_PRESSURE_WASHING_PHOTOS - kept.length);
     const added = files
       .filter((file) => file.type.startsWith("image/") || file.type === "")
       .slice(0, remaining)
       .map((file) => addPressureWashingPhoto(file));
-    onChange([...photos, ...added]);
+    onChange([...kept, ...added]);
   };
 
   return (

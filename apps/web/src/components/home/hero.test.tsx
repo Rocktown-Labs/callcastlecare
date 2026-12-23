@@ -62,8 +62,8 @@ describe("HeroSection", () => {
   });
 
   it.each([
-    [["pressure-washing"], "details"],
-    [["laundry", "pressure-washing"], "details"],
+    [["pressure-washing"], "contact"],
+    [["laundry", "pressure-washing"], "contact"],
     [["laundry"], "contact"],
   ] as const)("sends %j to the %s step", async (services, step) => {
     render(<HeroSection />);

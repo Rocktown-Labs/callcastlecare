@@ -10,7 +10,7 @@ Status: **prototype only**. Nothing in this branch charges money, writes to the 
 - Same flow as every other service: the Hero only highlights the Pressure Washing tile, then "Get quote" opens `/book` with `step=details`.
 - Draft persistence in `localStorage` key `callcastlecare.pressure-washing-draft.v1` (`apps/web/src/lib/pressure-washing/draft.ts`, Zod validated). A new visit from the Hero starts with a fresh pressure washing draft. Only "Continue where you left off" (or a saved quote link) restores it. "Clear booking" removes the key and drops the in-memory photos.
 - Aerial draw map (`apps/web/src/components/pressure-washing/aerial-draw-map.tsx`), client only, guarded for SSR.
-- Price before contact for pressure washing: Schedule, Details, Products, Plans, Contact, Invoice. Other services keep the legacy step order. The Hero sends pressure washing bookings to step `details`, where the address prefill (RentCast home size, map centering) runs.
+- Standard 6-step order for every service, pressure washing included: Schedule, Contact, Details, Products, Plans, Invoice. No step reordering. The Hero sends every booking to step `contact`. The address prefill (RentCast home size, map centering) runs as soon as /book has an address, so it is ready when the customer reaches Details.
 - Hero service grid is locked to Variant A: all 4 services in one row (`grid-cols-4`) on desktop and mobile. Cameron picked A, so the A/B toggle and the `?heroGrid` param are removed.
 - `apps/web/src/components/home/services.tsx` grid is `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`.
 
@@ -48,6 +48,7 @@ Status: **prototype only**. Nothing in this branch charges money, writes to the 
 - Customer copy never promises stain removal and uses no em dashes.
 - Combos and subscriptions are hidden when pressure washing is in the cart.
 - The server sync to `/api/v1/checkout/quote-request` is skipped for pressure washing, and the confirm button shows a prototype confirmation instead of creating a checkout session.
+- Mixed carts: when pressure washing is in the cart, the whole booking ends at the prototype confirmation. Other services in the same cart are not sent to checkout, and a recurring lawn or window product still switches the Invoice to the subscription payment option. Production checkout must split or support these carts.
 
 ## Production blockers and files to change
 
@@ -116,7 +117,7 @@ The prototype uses a small custom SVG + `<img>` tile renderer with zero new depe
 | Polygon area (geodesic), pixel round trip, coverage box | Verified by unit tests (`draft.test.ts`) |
 | Validation (cars moved, spigot, gravel, photos, prep, stain) | Verified by unit tests |
 | Draft persistence in localStorage | Verified by unit and component tests |
-| Step order and price before contact | Verified by component tests and local browser run |
+| Standard step order (Schedule, Contact, Details, Products, Plans, Invoice) | Verified by component tests and local browser run |
 | Hero grid (selection only) and /book Details accordion | Verified by component tests and local browser run |
 | AR GIS tiles | Loaded live from gis.arkansas.gov in a local browser run |
 | RentCast house prefill | Uses the existing address validation endpoint; fallback notice when data is missing. Real values depend on the server's RentCast key |

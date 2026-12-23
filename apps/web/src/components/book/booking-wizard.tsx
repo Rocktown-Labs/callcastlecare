@@ -319,18 +319,6 @@ const stepKeys = [
   "invoice",
 ] as const;
 
-/**
- * Price before contact: when pressure washing is in the cart the customer sees the
- * price (Details, Products, Plans) before we ask for contact details.
- */
-const legacyStepOrder = [0, 1, 2, 3, 4, 5] as const;
-const priceFirstStepOrder = [0, 2, 3, 4, 1, 5] as const;
-
-export const getStepOrder = (
-  services: readonly ServiceId[]
-): readonly (0 | 1 | 2 | 3 | 4 | 5)[] =>
-  services.includes("pressure-washing") ? priceFirstStepOrder : legacyStepOrder;
-
 const basicsSchema = z.object({
   address: z.string().min(5, "Enter a service address."),
   addressId: z.number().int().positive().nullable(),
@@ -1672,13 +1660,29 @@ const resolveInitialStep = (
   }
 
   const initialDraft = buildInitialDraft(props, storedDraft);
-  const order = getStepOrder(initialDraft.services);
-  const requestedPosition = order.indexOf(requestedStep);
-  // Every step before the requested one must be valid, in flow order.
-  for (const step of order.slice(0, Math.max(requestedPosition, 0))) {
-    if (Object.keys(getStepErrors(initialDraft, step)).length > 0) {
-      return step;
-    }
+  if (!basicsSchema.safeParse(initialDraft).success) {
+    return 0;
+  }
+
+  if (requestedStep === 1) {
+    return 1;
+  }
+
+  if (!contactSchema.safeParse(initialDraft.contact).success) {
+    return 1;
+  }
+
+  const detailErrors: Record<string, string> = {};
+  addServiceDetailErrors(initialDraft, detailErrors);
+  if (requestedStep > 2 && Object.keys(detailErrors).length > 0) {
+    return 2;
+  }
+
+  const hasSelectedProducts = initialDraft.services.every(
+    (serviceId) => initialDraft.products[serviceId]
+  );
+  if (requestedStep > 3 && !hasSelectedProducts) {
+    return 3;
   }
 
   return requestedStep;
@@ -1736,23 +1740,19 @@ const StepPanel = ({
 const StepProgress = ({
   activeStep,
   onStepSelect,
-  order,
 }: {
   activeStep: WizardStep;
   onStepSelect: (step: WizardStep) => void;
-  order: readonly WizardStep[];
 }) => (
   <nav
     aria-label="Booking progress"
     className="rounded-[1.5rem] border border-slate-200 bg-white p-2 text-slate-950 shadow-xl shadow-slate-200/60 sm:p-3"
   >
     <ol className="grid grid-cols-6 gap-1.5 sm:gap-2">
-      {order.map((stepIndex, position) => {
-        const { icon: Icon, label } = wizardSteps[stepIndex];
-        const activePosition = order.indexOf(activeStep);
-        const isComplete = position < activePosition;
-        const isCurrent = activeStep === stepIndex;
-        const isLocked = position > activePosition;
+      {wizardSteps.map(({ icon: Icon, label }, index) => {
+        const isComplete = index < activeStep;
+        const isCurrent = activeStep === index;
+        const isLocked = index > activeStep;
 
         return (
           <li key={label}>
@@ -1769,7 +1769,7 @@ const StepProgress = ({
                   "cursor-not-allowed border-slate-200 text-slate-400 opacity-70"
               )}
               disabled={isLocked}
-              onClick={() => onStepSelect(stepIndex)}
+              onClick={() => onStepSelect(index as WizardStep)}
               type="button"
             >
               <span
@@ -2502,10 +2502,15 @@ const BookingWizard = (props: BookingWizardProps) => {
     window.localStorage.setItem(storageKey, JSON.stringify(draft));
   }, [draft]);
 
-  // Saved so a resumed booking can restore pressure washing answers.
+  // Saved so a resumed booking can restore pressure washing answers. Only
+  // written while pressure washing is in the cart, so opening /book for other
+  // services never wipes a saved pressure washing draft.
+  const isPressureWashingInCart = hasPressureWashing(draft);
   useEffect(() => {
-    writeStoredPressureWashingDraft(draft.pressureWashing);
-  }, [draft.pressureWashing]);
+    if (isPressureWashingInCart) {
+      writeStoredPressureWashingDraft(draft.pressureWashing);
+    }
+  }, [draft.pressureWashing, isPressureWashingInCart]);
 
   // Keep the pressure washing draft tied to the current address, then prefill
   // home size and stories once RentCast data arrives. Typed values win.
@@ -2668,13 +2673,6 @@ const BookingWizard = (props: BookingWizardProps) => {
     allowCashCheckout,
     isReturningCustomer
   );
-  const stepOrder = getStepOrder(draft.services);
-  const getNextStep = (step: WizardStep): WizardStep =>
-    stepOrder[stepOrder.indexOf(step) + 1] ?? 5;
-  const getPreviousStep = (step: WizardStep): WizardStep =>
-    stepOrder[stepOrder.indexOf(step) - 1] ?? 0;
-  const getStepNumber = (step: WizardStep) =>
-    String(stepOrder.indexOf(step) + 1).padStart(2, "0");
 
   const setDraftValue = <Key extends keyof BookingDraft>(
     key: Key,
@@ -2809,8 +2807,11 @@ const BookingWizard = (props: BookingWizardProps) => {
     const nextDraft = step === 0 ? await enrichDraftPropertyIfNeeded() : draft;
     let shouldUseQuoteRoute = hasServerQuoteRoute;
     // PROTOTYPE GUARD: the quote-request API has no pressure washing service type,
-    // so we keep the draft in localStorage only and skip the server sync.
-    if (step >= 1 && !hasPressureWashing(nextDraft)) {
+    // so we keep the draft in localStorage only, skip the server sync, and stay
+    // off the saved quote route (it would reload a draft without pressure washing).
+    if (hasPressureWashing(nextDraft)) {
+      shouldUseQuoteRoute = false;
+    } else if (step >= 1) {
       shouldUseQuoteRoute = await persistQuoteRequest({
         draft: nextDraft,
         lastCompletedStep: step + 1,
@@ -2822,7 +2823,7 @@ const BookingWizard = (props: BookingWizardProps) => {
       }
     }
 
-    goToStep(getNextStep(step), shouldUseQuoteRoute);
+    goToStep(Math.min(step + 1, 5) as WizardStep, shouldUseQuoteRoute);
   };
 
   const selectProduct = (serviceId: ServiceId, productId: string) => {
@@ -2845,7 +2846,7 @@ const BookingWizard = (props: BookingWizardProps) => {
       setOpenProductService(nextService);
       return;
     }
-    goToStep(getNextStep(3));
+    goToStep(4);
   };
 
   const completeServiceDetails = (serviceId: ServiceId) => {
@@ -2990,6 +2991,8 @@ const BookingWizard = (props: BookingWizardProps) => {
       ? comboSubscriptions.find((combo) => combo.id === draft.subscriptionId)
       : null;
   const hasRecurringProductSelected = hasSelectedRecurringProduct(draft);
+  // Same check as master's inline product lookup, kept for the Plans panel.
+  const hasRecurringProduct = hasRecurringProductSelected;
   const hasSubscriptionSelected = hasSubscriptionCheckout(draft);
   const planEstimateCents = selectedCombo
     ? getSubscriptionPriceCents(draft)
@@ -3015,7 +3018,6 @@ const BookingWizard = (props: BookingWizardProps) => {
   const dueTodayCents = shouldChargeFullAmountToday
     ? estimatedTotalCents
     : Math.min(depositCents, preTipTotalCents);
-  const hasRecurringProduct = hasSelectedRecurringProduct(draft);
   const pressureWashingQuote = getPressureWashingDraftQuote(draft);
   // Errors outlive service changes, so only show them while pressure washing is in the cart.
   const pressureWashingConfirmationErrors = hasPressureWashing(draft)
@@ -3076,11 +3078,7 @@ const BookingWizard = (props: BookingWizardProps) => {
 
   return (
     <div className="grid gap-4">
-      <StepProgress
-        activeStep={activeStep}
-        onStepSelect={goToStep}
-        order={stepOrder}
-      />
+      <StepProgress activeStep={activeStep} onStepSelect={goToStep} />
       <div className="rounded-[2rem] border border-slate-200 bg-white p-4 text-slate-950 shadow-2xl shadow-slate-200/70 sm:p-6">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div className="min-h-8">
@@ -3105,7 +3103,7 @@ const BookingWizard = (props: BookingWizardProps) => {
         <StepPanel
           isComplete={basicsSchema.safeParse(draft).success}
           isOpen={activeStep === 0}
-          number={getStepNumber(0)}
+          number="01"
           title="Services and schedule"
         >
           <div className="grid gap-4">
@@ -3263,7 +3261,7 @@ const BookingWizard = (props: BookingWizardProps) => {
         <StepPanel
           isComplete={contactSchema.safeParse(draft.contact).success}
           isOpen={activeStep === 1}
-          number={getStepNumber(1)}
+          number="02"
           title="Contact information"
         >
           <div className="grid gap-4 md:grid-cols-3">
@@ -3328,18 +3326,15 @@ const BookingWizard = (props: BookingWizardProps) => {
               Yes, send text updates about this quote and appointment.
             </label>
           </div>
-          <StepActions onBack={() => goToStep(getPreviousStep(1))}>
+          <StepActions onBack={() => goToStep(0)}>
             <StepButton onClick={() => void continueFromStep(1)} />
           </StepActions>
         </StepPanel>
 
         <StepPanel
-          isComplete={
-            Object.keys(errors).length === 0 &&
-            stepOrder.indexOf(activeStep) > stepOrder.indexOf(2)
-          }
+          isComplete={Object.keys(errors).length === 0 && activeStep > 2}
           isOpen={activeStep === 2}
-          number={getStepNumber(2)}
+          number="03"
           title="Service details"
         >
           <div className="grid gap-4">
@@ -3887,7 +3882,7 @@ const BookingWizard = (props: BookingWizardProps) => {
               />
             </label>
 
-            <StepActions onBack={() => goToStep(getPreviousStep(2))}>
+            <StepActions onBack={() => goToStep(1)}>
               <StepButton onClick={() => void continueFromStep(2)} />
             </StepActions>
           </div>
@@ -3898,7 +3893,7 @@ const BookingWizard = (props: BookingWizardProps) => {
             getSelectedProductId(draft, serviceId)
           )}
           isOpen={activeStep === 3}
-          number={getStepNumber(3)}
+          number="04"
           title="Choose products"
         >
           {isSubscriptionOnlyMarket(draft) ? (
@@ -3935,7 +3930,7 @@ const BookingWizard = (props: BookingWizardProps) => {
               {error}
             </p>
           ))}
-          <StepActions onBack={() => goToStep(getPreviousStep(3))}>
+          <StepActions onBack={() => goToStep(2)}>
             <StepButton onClick={() => void continueFromStep(3)} />
           </StepActions>
         </StepPanel>
@@ -3947,7 +3942,7 @@ const BookingWizard = (props: BookingWizardProps) => {
             hasRecurringProductSelected
           }
           isOpen={activeStep === 4}
-          number={getStepNumber(4)}
+          number="05"
           title="Subscription options"
         >
           <div className="space-y-4">
@@ -4102,7 +4097,7 @@ const BookingWizard = (props: BookingWizardProps) => {
               })}
             </div>
           </div>
-          <StepActions onBack={() => goToStep(getPreviousStep(4))}>
+          <StepActions onBack={() => goToStep(3)}>
             <StepButton onClick={() => void continueFromStep(4)} />
           </StepActions>
         </StepPanel>
@@ -4110,7 +4105,7 @@ const BookingWizard = (props: BookingWizardProps) => {
         <StepPanel
           isComplete={Boolean(draft.paymentOption)}
           isOpen={activeStep === 5}
-          number={getStepNumber(5)}
+          number="06"
           title="Review and reserve"
         >
           <div className="mx-auto max-w-3xl">

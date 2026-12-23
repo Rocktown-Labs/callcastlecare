@@ -134,10 +134,7 @@ export default function HeroSection() {
         address: result.data.address,
         date: result.data.date,
         services: result.data.services.join(","),
-        // Price before contact: pressure washing opens on Details.
-        step: result.data.services.includes("pressure-washing")
-          ? "details"
-          : "contact",
+        step: "contact",
         timeSlot: result.data.timeSlot,
       },
       to: "/book",

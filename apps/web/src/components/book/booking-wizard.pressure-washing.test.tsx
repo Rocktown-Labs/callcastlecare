@@ -10,7 +10,7 @@ import {
 import { countAvailablePressureWashingPhotos } from "@/lib/pressure-washing/photo-store";
 import { bookingTimeSlots } from "@/lib/scheduling";
 
-import BookingWizard, { getStepOrder } from "./booking-wizard";
+import BookingWizard from "./booking-wizard";
 
 const futureDateValue = () => {
   const date = new Date();
@@ -113,17 +113,25 @@ const fillDrivewayDetails = () => {
   fireEvent.click(screen.getByRole("button", { name: "Spigot Yes" }));
 };
 
-describe("getStepOrder", () => {
-  it("keeps the legacy order without pressure washing", () => {
-    expect(getStepOrder(["lawncare"])).toEqual([0, 1, 2, 3, 4, 5]);
+const fillContact = async () => {
+  fireEvent.change(await screen.findByPlaceholderText("Your name"), {
+    target: { value: "Pat Example" },
   });
+  fireEvent.change(screen.getByPlaceholderText("(501) 555-0123"), {
+    target: { value: "5015550123" },
+  });
+  fireEvent.change(screen.getByPlaceholderText("you@example.com"), {
+    target: { value: "pat@example.invalid" },
+  });
+};
 
-  it("puts details, products, and plans before contact with pressure washing", () => {
-    expect(getStepOrder(["laundry", "pressure-washing"])).toEqual([
-      0, 2, 3, 4, 1, 5,
-    ]);
-  });
-});
+/** Standard order: Schedule, then Contact, then Details. */
+const goToDetails = async () => {
+  clickContinue();
+  await fillContact();
+  clickContinue();
+  return await screen.findByTestId("pressure-washing-configurator");
+};
 
 describe("BookingWizard with pressure washing", () => {
   beforeEach(() => {
@@ -132,16 +140,20 @@ describe("BookingWizard with pressure washing", () => {
     session.current = null;
   });
 
-  it("shows the price on Details before asking for contact details", async () => {
+  it("follows Schedule, Contact, Details and prices live inside Details", async () => {
     mockFetch();
     renderPressureWashingWizard();
 
     clickContinue();
+    // Contact comes before Details, like every other service.
+    expect(await screen.findByPlaceholderText("Your name")).toBeTruthy();
+    expect(screen.queryByTestId("pressure-washing-configurator")).toBeNull();
 
+    await fillContact();
+    clickContinue();
     expect(
       await screen.findByTestId("pressure-washing-configurator")
     ).toBeTruthy();
-    expect(screen.queryByPlaceholderText("Your name")).toBeNull();
 
     fillDrivewayDetails();
 
@@ -153,8 +165,7 @@ describe("BookingWizard with pressure washing", () => {
   it("blocks Details when there is no outdoor spigot", async () => {
     mockFetch();
     renderPressureWashingWizard();
-    clickContinue();
-    await screen.findByTestId("pressure-washing-configurator");
+    await goToDetails();
 
     fillDrivewayDetails();
     fireEvent.click(screen.getByRole("button", { name: "Spigot No" }));
@@ -165,14 +176,12 @@ describe("BookingWizard with pressure washing", () => {
     expect(
       await screen.findByTestId("pressure-washing-configurator")
     ).toBeTruthy();
-    expect(screen.queryByPlaceholderText("Your name")).toBeNull();
   });
 
   it("persists the draft locally and never syncs it to the quote-request API", async () => {
     const fetchMock = mockFetch();
     renderPressureWashingWizard();
-    clickContinue();
-    await screen.findByTestId("pressure-washing-configurator");
+    await goToDetails();
     fillDrivewayDetails();
 
     await waitFor(() => {
@@ -210,7 +219,7 @@ const renderFromHero = (services: ("lawncare" | "pressure-washing")[]) =>
       initialAddress="100 Example Ave, Searcy, AR"
       initialDate={futureDateValue()}
       initialServices={services}
-      initialStep="details"
+      initialStep="contact"
       initialTimeSlot="10:00 AM - 12:00 PM"
     />
   );
@@ -222,7 +231,7 @@ describe("BookingWizard pressure washing accordion", () => {
     session.current = null;
   });
 
-  it("opens Details from the Hero with the accordion open and a fresh draft", async () => {
+  it("opens Details after Contact from the Hero with the accordion open and a fresh draft", async () => {
     mockFetch();
     // A stale answer from an earlier visit must not leak into a new booking.
     const stale = createEmptyPressureWashingDraft();
@@ -236,6 +245,8 @@ describe("BookingWizard pressure washing accordion", () => {
     );
 
     renderFromHero(["pressure-washing"]);
+    await fillContact();
+    clickContinue();
 
     expect(
       screen.getByRole("button", {
@@ -256,6 +267,8 @@ describe("BookingWizard pressure washing accordion", () => {
   it("switches cleanly between bundled lawncare and pressure washing", async () => {
     mockFetch();
     renderFromHero(["lawncare", "pressure-washing"]);
+    await fillContact();
+    clickContinue();
 
     // Lawncare is first, so it opens first.
     expect(
@@ -298,6 +311,8 @@ describe("BookingWizard pressure washing accordion", () => {
   it("opens the pressure washing accordion when its answers block Details", async () => {
     mockFetch();
     renderFromHero(["lawncare", "pressure-washing"]);
+    await fillContact();
+    clickContinue();
     await screen.findByText("Maintained and ready for a clean cut.");
 
     clickContinue();
@@ -310,6 +325,8 @@ describe("BookingWizard pressure washing accordion", () => {
   it("clears the pressure washing draft and photos with Clear booking", async () => {
     mockFetch();
     renderFromHero(["pressure-washing"]);
+    await fillContact();
+    clickContinue();
     await screen.findByTestId("pressure-washing-configurator");
     fillDrivewayDetails();
     fireEvent.change(screen.getByLabelText("Add pressure washing photos"), {
@@ -340,8 +357,7 @@ describe("BookingWizard pressure washing accordion", () => {
 
 const walkToInvoice = async () => {
   renderPressureWashingWizard();
-  clickContinue();
-  await screen.findByTestId("pressure-washing-configurator");
+  await goToDetails();
   fillDrivewayDetails();
   clickContinue();
   await waitFor(() => {
@@ -350,16 +366,6 @@ const walkToInvoice = async () => {
   // Products: the price comes from the configurator, so just continue.
   clickContinue();
   // Plans: combos and subscriptions are hidden with pressure washing.
-  clickContinue();
-  fireEvent.change(await screen.findByPlaceholderText("Your name"), {
-    target: { value: "Pat Example" },
-  });
-  fireEvent.change(screen.getByPlaceholderText("(501) 555-0123"), {
-    target: { value: "5015550123" },
-  });
-  fireEvent.change(screen.getByPlaceholderText("you@example.com"), {
-    target: { value: "pat@example.invalid" },
-  });
   clickContinue();
   return await screen.findByTestId("pressure-washing-invoice-note");
 };
@@ -428,7 +434,7 @@ describe("BookingWizard pressure washing invoice", () => {
       await screen.findByRole("button", { name: /remove driveway\.jpg/iu })
     ).toBeTruthy();
 
-    clickContinue();
+    // Details, Products, Plans, then back on Invoice.
     clickContinue();
     clickContinue();
     clickContinue();
