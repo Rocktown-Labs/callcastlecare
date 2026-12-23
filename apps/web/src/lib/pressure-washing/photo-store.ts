@@ -46,8 +46,11 @@ export const removePressureWashingPhoto = (id: string) => {
   emit();
 };
 
-export const getPressureWashingPhotoUrl = (id: string) =>
-  photos.get(id)?.url ?? null;
+/** Only ever returns a same-page `blob:` object URL, never file-derived text. */
+export const getPressureWashingPhotoUrl = (id: string) => {
+  const url = photos.get(id)?.url;
+  return url?.startsWith("blob:") ? url : null;
+};
 
 export const countAvailablePressureWashingPhotos = (
   draftPhotos: readonly { id: string }[]
