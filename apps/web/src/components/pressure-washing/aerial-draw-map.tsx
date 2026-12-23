@@ -376,7 +376,7 @@ const AerialDrawMapClient = ({
           </MapIconButton>
         </div>
 
-        <p className="pointer-events-none absolute bottom-1 right-2 max-w-[85%] truncate text-right text-[10px] text-white/90 drop-shadow">
+        <p className="pointer-events-none absolute bottom-1 right-2 left-2 text-right text-[10px] leading-tight text-white/90 drop-shadow">
           {AERIAL_ATTRIBUTION}
         </p>
         {imageryFailed ? (
