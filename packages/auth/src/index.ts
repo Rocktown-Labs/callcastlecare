@@ -68,6 +68,8 @@ const authAllowedHosts = [
   "callcastlecare.com",
   "www.callcastlecare.com",
   "api.callcastlecare.com",
+  "*.callcastlecare.com",
+  "*.api.callcastlecare.com",
   "localhost:3000",
   "localhost:3001",
   "localhost:5173",

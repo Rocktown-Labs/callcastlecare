@@ -85,6 +85,14 @@ export const Route = createRootRouteWithContext<RouterAppContext>()({
       {
         title: "CastleCare",
       },
+      ...(import.meta.env.VITE_NOINDEX === "true"
+        ? [
+            {
+              content: "noindex, nofollow",
+              name: "robots",
+            },
+          ]
+        : []),
     ],
   }),
 

@@ -100,6 +100,13 @@ app.use(
     crossOriginResourcePolicy: "cross-origin",
   })
 );
+app.use("/*", async (c, next) => {
+  const host = c.req.header("host")?.split(":")[0]?.toLowerCase() ?? "";
+  if (host.startsWith("pr-") || host.endsWith(".workers.dev")) {
+    c.header("X-Robots-Tag", "noindex, nofollow");
+  }
+  return await next();
+});
 app.use("/*", originGuard());
 
 // Bind the database and auth stack to the request lifecycle. On Cloudflare
