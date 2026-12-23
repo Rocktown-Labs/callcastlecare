@@ -1,4 +1,4 @@
-import { Grid2x2, Home, Ruler, Shirt, Sprout } from "lucide-react";
+import { Droplets, Grid2x2, Home, Ruler, Shirt, Sprout } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { z } from "zod";
 
@@ -6,6 +6,7 @@ export const serviceIdSchema = z.enum([
   "lawncare",
   "laundry",
   "window-washing",
+  "pressure-washing",
 ]);
 
 export type ServiceId = z.infer<typeof serviceIdSchema>;
@@ -150,6 +151,37 @@ export const serviceCatalog: ServiceCatalogItem[] = [
     startingPrice: 5,
     subscriptionInfo: "Monthly and bi-annual plans available",
     title: "Window Washing",
+  },
+  {
+    accentClassName: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+    badge: "Curb Reset",
+    ctaText: "Explore Pressure Washing",
+    description:
+      "Driveway pressure washing and low-pressure house soft wash with clear, fixed prices by size.",
+    detailHeading: "A cleaner driveway and a brighter house.",
+    features: [
+      "Driveway, front walkway, and porch washing",
+      "Low-pressure soft wash for siding and trim",
+      "Draw your driveway on an aerial view for a live price",
+      "Package price when you book driveway and house together",
+    ],
+    icon: Droplets,
+    id: "pressure-washing",
+    // Placeholder art until a pressure washing photo is approved.
+    image: "/callcastlecare/media/technician-van-night.png",
+    included: [
+      "Driveway, walkway, and porch surface cleaning",
+      "Siding, trim, soffits, fascia, and foundation soft wash",
+      "Photo review before the final invoice",
+      "Back patio and gutter brightening add-ons",
+    ],
+    priceUnit: "visit",
+    seoDescription:
+      "Book driveway pressure washing and house soft washing in Arkansas with CastleCare. Fixed prices by size and a live price before you share contact details.",
+    shortName: "Pressure Washing",
+    startingPrice: 149,
+    subscriptionInfo: "One-time visits with package pricing",
+    title: "Pressure Washing",
   },
 ];
 
@@ -304,6 +336,76 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
     ],
     secondaryKeyword: "affordable lawn mowing",
     serviceArea: "Lawn mowing and yard cleanup in Arkansas",
+  },
+  "pressure-washing": {
+    aiAnswer:
+      "CastleCare offers driveway pressure washing and low-pressure house soft washing in Arkansas. Customers draw their driveway on an aerial view or pick a size, see a fixed price before sharing contact details, add photos, and reserve a 2-hour window with a $50 deposit.",
+    bookingPrefill:
+      "The booking flow opens with Pressure Washing selected, then shows the driveway drawing tool, house size, add-ons, and a live price before contact details.",
+    cityExpansionNote:
+      "Pressure washing starts with Arkansas coverage and grows as trained crews are added in new cities.",
+    faq: [
+      {
+        answer:
+          "Driveway prices are set by size. Small is $149, Standard is $199, and Large is $279. Over 1,000 sq ft is a custom quote.",
+        question: "How much does driveway pressure washing cost?",
+      },
+      {
+        answer:
+          "No. House soft wash uses low pressure on siding, trim, soffits, fascia, and foundation. We do not wash roofs.",
+        question: "Do you pressure wash roofs?",
+      },
+      {
+        answer:
+          "Oil, rust, and red clay stains often lighten. Some may not fully disappear. We confirm stain treatment from your photos.",
+        question: "Will oil and rust stains come out?",
+      },
+      {
+        answer:
+          "Yes. We need a working outdoor spigot. If you do not have one, call or text us and we will work it out.",
+        question: "Do you need water at my home?",
+      },
+    ],
+    finalCta: "See my pressure washing price",
+    finalCtaBody:
+      "Draw your driveway or pick a size, add the house if you like, and see your price right away.",
+    headline: "Driveway Pressure Washing and House Soft Wash",
+    heroAlt: "CastleCare service van ready for an exterior cleaning visit",
+    intro:
+      "Pick the driveway, the house, or both. See a fixed price by size before you share contact details. Book both and save with the Full Castle Exterior package.",
+    localProof: [
+      "Fixed prices by size",
+      "Price shown before contact details",
+      "$50 appointment deposit",
+    ],
+    primaryKeyword: "pressure washing in Arkansas",
+    process: [
+      {
+        description:
+          "Draw your driveway on the aerial view or tap a size. Add your house size and stories.",
+        title: "Size the job",
+      },
+      {
+        description:
+          "See your price, package savings, and add-ons before you share contact details.",
+        title: "See your price",
+      },
+      {
+        description:
+          "Add photos, confirm prep, and hold your window with a $50 deposit.",
+        title: "Reserve the visit",
+      },
+    ],
+    proofLine:
+      "Best for curb appeal, pre-listing cleanup, and seasonal exterior refreshes.",
+    quoteDetails: [
+      "Driveway, walkway, and porch washing",
+      "Low-pressure house soft wash",
+      "Back patio and gutter brightening add-ons",
+      "Photo review before the final invoice",
+    ],
+    secondaryKeyword: "house soft washing",
+    serviceArea: "Driveway and house washing in Arkansas",
   },
   "window-washing": {
     aiAnswer:

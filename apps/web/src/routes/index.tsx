@@ -1,23 +1,39 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useSearch } from "@tanstack/react-router";
+import { z } from "zod";
 
 import EarnCtaSection from "@/components/home/earn-cta";
-import HeroSection from "@/components/home/hero";
+import HeroSection, { heroGridVariants } from "@/components/home/hero";
 import MarketingLayout from "@/components/home/marketing-layout";
 import ServicesSection from "@/components/home/services";
 
 const siteUrl = "https://callcastlecare.com";
 const homeTitle = "CastleCare | Fast & Affordable Home Services, On Demand";
 const homeDescription =
-  "Book fast, affordable lawn care, laundry pickup, and window washing with CastleCare across Arkansas.";
+  "Book fast, affordable lawn care, laundry pickup, window washing, and pressure washing with CastleCare across Arkansas.";
 const homeImage = `${siteUrl}/callcastlecare/media/home-og.png`;
 
-const HomeComponent = () => (
-  <MarketingLayout>
-    <HeroSection />
-    <ServicesSection />
-    <EarnCtaSection />
-  </MarketingLayout>
-);
+// Prototype A/B switch for the Hero service grid. Unknown values fall back
+// to the default layout instead of erroring.
+const homeSearchSchema = z.object({
+  heroGrid: z.enum(heroGridVariants).optional(),
+});
+
+const parseHomeSearch = (search: Record<string, unknown>) => {
+  const result = homeSearchSchema.safeParse(search);
+  return result.success ? result.data : {};
+};
+
+const HomeComponent = () => {
+  const { heroGrid } = useSearch({ from: "/" });
+
+  return (
+    <MarketingLayout>
+      <HeroSection heroGrid={heroGrid ?? "A"} />
+      <ServicesSection />
+      <EarnCtaSection />
+    </MarketingLayout>
+  );
+};
 
 export const Route = createFileRoute("/")({
   component: HomeComponent,
@@ -70,6 +86,7 @@ export const Route = createFileRoute("/")({
                 "Lawn Care",
                 "Laundry pickup and wash and fold",
                 "Window Washing",
+                "Pressure Washing",
               ].map((name) => ({
                 "@type": "Offer",
                 itemOffered: {
@@ -86,4 +103,5 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
+  validateSearch: parseHomeSearch,
 });

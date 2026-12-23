@@ -1,14 +1,22 @@
 import { Button } from "@callcastlecare/ui/components/button";
 import { Label } from "@callcastlecare/ui/components/label";
 import { cn } from "@callcastlecare/ui/lib/utils";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Image } from "@unpic/react";
 import { Calendar, ChevronDown, Clock } from "lucide-react";
 import type { FormEvent } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
+import { PressureWashingConfigurator } from "@/components/pressure-washing/pressure-washing-configurator";
+import {
+  applyPropertyPrefill,
+  createEmptyPressureWashingDraft,
+  readStoredPressureWashingDraft,
+  writeStoredPressureWashingDraft,
+} from "@/lib/pressure-washing/draft";
+import type { PressureWashingDraft } from "@/lib/pressure-washing/draft";
 import {
   bookingTimeSlots,
   fetchBookingAvailability,
@@ -19,7 +27,12 @@ import { serviceIdSchema, serviceOptions } from "@/lib/service-catalog";
 
 import { RadarAddressInput } from "./radar-address-input";
 import ServiceAvailability from "./service-availability";
-import type { RadarAddressSuggestion } from "./use-radar-address-autocomplete";
+import { validateAddress } from "./use-radar-address-autocomplete";
+import type {
+  PropertyEstimate,
+  RadarAddressSuggestion,
+  TravelEstimateClient,
+} from "./use-radar-address-autocomplete";
 
 const todayDateValue = () => new Date().toISOString().slice(0, 10);
 
@@ -42,8 +55,32 @@ type BookingErrors = Partial<
   Record<keyof z.infer<typeof bookingSchema>, string>
 >;
 
-export default function HeroSection() {
+export const heroGridVariants = ["A", "B"] as const;
+export type HeroGridVariant = (typeof heroGridVariants)[number];
+
+const heroGridClassName: Record<HeroGridVariant, string> = {
+  A: "grid-cols-4",
+  B: "grid-cols-2",
+};
+
+export default function HeroSection({
+  heroGrid = "A",
+}: {
+  heroGrid?: HeroGridVariant;
+}) {
   const navigate = useNavigate({ from: "/" });
+  const [pressureWashing, setPressureWashing] = useState<PressureWashingDraft>(
+    createEmptyPressureWashingDraft
+  );
+  const hasLoadedPressureWashing = useRef(false);
+  const [addressPoint, setAddressPoint] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
+  const [property, setProperty] = useState<PropertyEstimate | null>(null);
+  const [travel, setTravel] = useState<TravelEstimateClient | null>(null);
+  const [isPropertyLoading, setIsPropertyLoading] = useState(false);
+  const addressLookupId = useRef(0);
   const [selectedServices, setSelectedServices] = useState<ServiceId[]>([]);
   const [address, setAddress] = useState("");
   const [date, setDate] = useState("");
@@ -87,6 +124,23 @@ export default function HeroSection() {
     };
   }, [date, selectedTimeSlot]);
 
+  // Client-only: the draft lives in localStorage, so load it after mount to
+  // keep the server render and the first client render identical.
+  useEffect(() => {
+    // eslint-disable-next-line react/react-compiler -- Read localStorage after hydration so server and client markup match.
+    setPressureWashing(readStoredPressureWashingDraft());
+    hasLoadedPressureWashing.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (hasLoadedPressureWashing.current) {
+      writeStoredPressureWashingDraft(pressureWashing);
+    }
+  }, [pressureWashing]);
+
+  const isPressureWashingSelected =
+    selectedServices.includes("pressure-washing");
+
   const toggleService = (serviceId: ServiceId) => {
     setSelectedServices((current) =>
       current.includes(serviceId)
@@ -99,13 +153,56 @@ export default function HeroSection() {
   const handleAddressChange = (value: string) => {
     setAddress(value);
     setIsAddressValidated(false);
+    setAddressPoint(null);
+    setProperty(null);
+    setTravel(null);
+    addressLookupId.current += 1;
+    setIsPropertyLoading(false);
     setErrors((current) => ({ ...current, address: undefined }));
   };
 
-  const handleAddressSelect = (suggestion: RadarAddressSuggestion) => {
+  const handleAddressSelect = async (suggestion: RadarAddressSuggestion) => {
     setAddress(suggestion.label);
     setIsAddressValidated(true);
     setErrors((current) => ({ ...current, address: undefined }));
+    setAddressPoint(
+      suggestion.latitude !== null && suggestion.longitude !== null
+        ? { lat: suggestion.latitude, lng: suggestion.longitude }
+        : null
+    );
+    setProperty(suggestion.property ?? null);
+    setTravel(suggestion.travel ?? null);
+    setPressureWashing((current) =>
+      applyPropertyPrefill(current, suggestion.property ?? null)
+    );
+
+    addressLookupId.current += 1;
+    const lookupId = addressLookupId.current;
+    setIsPropertyLoading(true);
+    try {
+      const validated = await validateAddress(suggestion.label, {
+        includeProperty: true,
+      });
+      if (validated && lookupId === addressLookupId.current) {
+        if (validated.latitude !== null && validated.longitude !== null) {
+          setAddressPoint({
+            lat: validated.latitude,
+            lng: validated.longitude,
+          });
+        }
+        setProperty(validated.property ?? null);
+        setTravel(validated.travel ?? null);
+        setPressureWashing((current) =>
+          applyPropertyPrefill(current, validated.property ?? null)
+        );
+      }
+    } catch {
+      // Home size stays editable, so a failed lookup only skips the prefill.
+    } finally {
+      if (lookupId === addressLookupId.current) {
+        setIsPropertyLoading(false);
+      }
+    }
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -134,7 +231,10 @@ export default function HeroSection() {
         address: result.data.address,
         date: result.data.date,
         services: result.data.services.join(","),
-        step: "contact",
+        // Price before contact: pressure washing opens on Details.
+        step: result.data.services.includes("pressure-washing")
+          ? "details"
+          : "contact",
         timeSlot: result.data.timeSlot,
       },
       to: "/book",
@@ -169,8 +269,9 @@ export default function HeroSection() {
           </h1>
 
           <p className="max-w-2xl text-lg leading-8 text-white/65">
-            CallCastleCare brings vetted lawn care, laundry pickup, and window
-            washing into one simple home service marketplace across Arkansas.
+            CallCastleCare brings vetted lawn care, laundry pickup, window
+            washing, and pressure washing into one simple home service
+            marketplace across Arkansas.
           </p>
 
           <ServiceAvailability />
@@ -183,8 +284,39 @@ export default function HeroSection() {
           <h2 className="text-lg font-bold text-white">Book a service</h2>
 
           <div className="mt-5 flex flex-col gap-3">
-            <Label className="text-white/60">Services</Label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label className="text-white/60">Services</Label>
+              <fieldset
+                aria-label="Prototype layout"
+                className="flex items-center gap-1 rounded-full border border-dashed border-white/20 px-2 py-0.5 text-[11px] text-white/50"
+                data-testid="hero-grid-toggle"
+              >
+                <span>Prototype layout</span>
+                {heroGridVariants.map((variant) => (
+                  <Link
+                    aria-current={variant === heroGrid ? "true" : undefined}
+                    className={cn(
+                      "rounded-full px-1.5 font-bold",
+                      variant === heroGrid
+                        ? "bg-lime-300 text-slate-950"
+                        : "hover:text-white"
+                    )}
+                    key={variant}
+                    replace
+                    resetScroll={false}
+                    search={{ heroGrid: variant }}
+                    to="/"
+                  >
+                    {variant}
+                  </Link>
+                ))}
+              </fieldset>
+            </div>
+            <div
+              className={cn("grid gap-2", heroGridClassName[heroGrid])}
+              data-hero-grid={heroGrid}
+              data-testid="hero-service-grid"
+            >
               {serviceOptions.map(({ icon: Icon, id, name }) => {
                 const isSelected = selectedServices.includes(id);
 
@@ -196,12 +328,13 @@ export default function HeroSection() {
                         ? "border-lime-400 bg-lime-400/15 text-lime-200"
                         : "border-white/10 bg-white/[0.04] text-white/55 hover:border-white/20 hover:bg-white/[0.08]"
                     )}
+                    aria-pressed={isSelected}
                     key={id}
                     onClick={() => toggleService(id)}
                     type="button"
                   >
                     <Icon className="size-6" />
-                    <span>{name}</span>
+                    <span className="text-center leading-tight">{name}</span>
                   </button>
                 );
               })}
@@ -213,13 +346,31 @@ export default function HeroSection() {
             ) : null}
           </div>
 
+          {isPressureWashingSelected ? (
+            <section
+              aria-label="Pressure washing details"
+              className="mt-5 max-h-[70vh] overflow-y-auto rounded-2xl bg-white p-3 text-slate-950"
+            >
+              <PressureWashingConfigurator
+                address={addressPoint}
+                onChange={setPressureWashing}
+                property={property}
+                propertyLoading={isPropertyLoading}
+                travelFeeCents={travel?.feeCents ?? 0}
+                value={pressureWashing}
+              />
+            </section>
+          ) : null}
+
           <div className="mt-5 flex flex-col gap-2">
             <Label className="text-white/60">Address</Label>
             <RadarAddressInput
               error={errors.address}
               isValidated={isAddressValidated}
               onChange={handleAddressChange}
-              onSelectSuggestion={handleAddressSelect}
+              onSelectSuggestion={(suggestion) => {
+                void handleAddressSelect(suggestion);
+              }}
               tone="dark"
               value={address}
             />
