@@ -43,7 +43,7 @@ describe("PhotoThumbnail", () => {
     expect(document.querySelector("img")).toBeNull();
   });
 
-  it("draws the bitmap onto the canvas and closes it on unmount", async () => {
+  it("draws the bitmap onto the canvas and frees it right after", async () => {
     const close = vi.fn();
     const drawImage = vi.fn();
     vi.stubGlobal(

@@ -2997,9 +2997,10 @@ const BookingWizard = (props: BookingWizardProps) => {
     : Math.min(depositCents, preTipTotalCents);
   const hasRecurringProduct = hasSelectedRecurringProduct(draft);
   const pressureWashingQuote = getPressureWashingDraftQuote(draft);
-  const pressureWashingConfirmationErrors = Object.entries(errors).filter(
-    ([key]) => key.startsWith("pw.")
-  );
+  // Errors outlive service changes, so only show them while pressure washing is in the cart.
+  const pressureWashingConfirmationErrors = hasPressureWashing(draft)
+    ? Object.entries(errors).filter(([key]) => key.startsWith("pw."))
+    : [];
 
   let checkoutButtonLabel = `Pay ${formatCents(dueTodayCents)} today`;
   if (isCheckoutSubmitting) {

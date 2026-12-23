@@ -103,7 +103,10 @@ const AerialDrawMapClient = ({
   const [width, setWidth] = useState(360);
   const [zoom, setZoom] = useState(AERIAL_DEFAULT_ZOOM);
   const [viewCenter, setViewCenter] = useState<LatLng>(center);
-  const [tileStats, setTileStats] = useState({ errors: 0, loaded: 0 });
+  // Load result per tile key, so failure is judged on the tiles in view now.
+  const [tileStatus, setTileStatus] = useState<
+    Record<string, "error" | "loaded">
+  >({});
 
   // Recenter when the address (center prop) changes.
   useEffect(() => {
@@ -164,9 +167,7 @@ const AerialDrawMapClient = ({
   // Only declare failure once every visible tile has errored. Tiles stay mounted so a
   // transient error can recover when the view changes.
   const imageryFailed =
-    tiles.length > 0 &&
-    tileStats.loaded === 0 &&
-    tileStats.errors >= tiles.length;
+    tiles.length > 0 && tiles.every(({ key }) => tileStatus[key] === "error");
 
   const toScreen = (point: LatLng) => {
     const world = latLngToWorldPixel(point, zoom);
@@ -272,16 +273,10 @@ const AerialDrawMapClient = ({
             draggable={false}
             key={tile.key}
             onError={() =>
-              setTileStats((current) => ({
-                ...current,
-                errors: current.errors + 1,
-              }))
+              setTileStatus((current) => ({ ...current, [tile.key]: "error" }))
             }
             onLoad={() =>
-              setTileStats((current) => ({
-                ...current,
-                loaded: current.loaded + 1,
-              }))
+              setTileStatus((current) => ({ ...current, [tile.key]: "loaded" }))
             }
             src={tile.url}
             style={{

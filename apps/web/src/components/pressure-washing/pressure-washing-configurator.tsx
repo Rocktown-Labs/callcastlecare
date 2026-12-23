@@ -15,6 +15,7 @@ import type {
   PressureWashingScope,
 } from "@callcastlecare/api";
 import { cn } from "@callcastlecare/ui/lib/utils";
+import { Link } from "@tanstack/react-router";
 import { ImagePlus, Info, PhoneCall, X } from "lucide-react";
 import type { ChangeEvent } from "react";
 
@@ -250,7 +251,7 @@ const PhotoSection = ({
   usePressureWashingPhotoStoreVersion();
 
   const addFiles = (files: File[]) => {
-    // Apply the cap before creating object URLs so nothing leaks past it.
+    // Apply the cap before adding files to the in-memory store.
     const remaining = Math.max(0, MAX_PRESSURE_WASHING_PHOTOS - photos.length);
     const added = files
       .filter((file) => file.type.startsWith("image/") || file.type === "")
@@ -368,7 +369,10 @@ export const PressureWashingSummary = ({
       ) : null}
       {quote.addOns.map((addOn) => (
         <div key={addOn.id}>
-          <SummaryRow label={addOn.label} value={formatCents(addOn.cents)} />
+          <SummaryRow
+            label={addOn.label}
+            value={quote.isCustom ? "In final quote" : formatCents(addOn.cents)}
+          />
           <p className="text-xs leading-5 text-white/60">{addOn.note}</p>
         </div>
       ))}
@@ -756,9 +760,9 @@ export const PressureWashingConfigurator = ({
                 <p>
                   We need a working outdoor spigot to book online. Call or text
                   us through the{" "}
-                  <a className="font-bold underline" href="/help">
+                  <Link className="font-bold underline" to="/help">
                     help page
-                  </a>{" "}
+                  </Link>{" "}
                   and we will find a way to get it done.
                 </p>
               </div>

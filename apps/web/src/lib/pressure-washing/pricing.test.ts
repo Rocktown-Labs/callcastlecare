@@ -195,6 +195,17 @@ describe("add-ons", () => {
     expect(getPatioAddOnCents(sqft)).toBe(cents);
   });
 
+  it("shows the patio overage rate with both cent digits", () => {
+    const quote = calculatePressureWashingQuote(
+      baseInput({
+        addOns: { gutterBrightening: false, patio: true, patioSqft: 400 },
+        driveway: { heavyStains: false, measuredSqft: 350, preset: null },
+      })
+    );
+    const patio = quote?.addOns.find((addOn) => addOn.id === "patio");
+    expect(patio?.note).toContain("then $0.30 per sq ft");
+  });
+
   it("heavy stains add a removable, photo-confirmed $50 line", () => {
     const quote = calculatePressureWashingQuote(
       baseInput({

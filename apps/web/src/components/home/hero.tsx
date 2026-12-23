@@ -333,7 +333,8 @@ export default function HeroSection() {
               }}
             >
               <PressureWashingConfigurator
-                address={addressPoint}
+                // A restored draft keeps its address point, so the map stays on the saved outline.
+                address={addressPoint ?? pressureWashing.addressPoint}
                 onChange={setPressureWashing}
                 property={property}
                 propertyLoading={isPropertyLoading}

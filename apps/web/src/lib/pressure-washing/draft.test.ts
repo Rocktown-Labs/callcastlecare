@@ -110,6 +110,20 @@ describe("draft validation", () => {
     expect(errors["pw.carsWillBeMoved"]).toBeTruthy();
   });
 
+  it("asks for a driveway size when the outline has no area", () => {
+    const draft = completeDrivewayDraft();
+    const point = { lat: 35.25, lng: -91.74 };
+    const errors = getPressureWashingDetailErrors({
+      ...draft,
+      driveway: {
+        ...draft.driveway,
+        polygon: [point, point, point],
+        preset: "",
+      },
+    });
+    expect(errors["pw.drivewaySize"]).toBeTruthy();
+  });
+
   it("blocks online booking when there is no outdoor spigot", () => {
     const errors = getPressureWashingDetailErrors({
       ...completeDrivewayDraft(),

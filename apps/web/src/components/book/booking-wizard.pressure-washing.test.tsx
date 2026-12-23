@@ -1,5 +1,6 @@
-// @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+// @vitest-environment jsdom
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PRESSURE_WASHING_DRAFT_STORAGE_KEY } from "@/lib/pressure-washing/draft";
@@ -22,6 +23,9 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...(actual as object),
+    Link: ({ children, to }: { children: ReactNode; to: string }) => (
+      <a href={to}>{children}</a>
+    ),
     useNavigate: () => navigate,
   };
 });

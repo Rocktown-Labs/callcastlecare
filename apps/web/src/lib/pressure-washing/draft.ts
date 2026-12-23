@@ -146,7 +146,9 @@ export const getMeasuredDrivewaySqft = (draft: PressureWashingDraft) => {
   if (draft.driveway.polygon.length < 3) {
     return null;
   }
-  return Math.round(polygonAreaSqft(draft.driveway.polygon));
+  const sqft = Math.round(polygonAreaSqft(draft.driveway.polygon));
+  // A collinear or duplicate-point outline measures 0; treat it as unmeasured.
+  return sqft > 0 ? sqft : null;
 };
 
 export const getPressureWashingQuote = (

@@ -70,6 +70,7 @@ export const PhotoThumbnail = ({
         return;
       }
       if (cancelled) {
+        bitmap.close();
         return;
       }
       const ratio = Math.min(globalThis.devicePixelRatio || 1, MAX_PIXEL_RATIO);
@@ -94,6 +95,9 @@ export const PhotoThumbnail = ({
         canvas.width,
         canvas.height
       );
+      // The pixels are on the canvas now; free the full-size decoded frame.
+      bitmap.close();
+      bitmap = null;
       setState("ready");
     };
 

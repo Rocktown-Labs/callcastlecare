@@ -284,8 +284,12 @@ const resolveHouseTier = (
   return getHouseTier(house.homeSqft, house.stories);
 };
 
+// Whole dollars stay short ("$149"); anything with cents shows both digits ("$0.30").
 const formatDollars = (cents: number) =>
-  `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  `$${(cents / 100).toLocaleString("en-US", {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+  })}`;
 
 const MIXED_PACKAGE_MULTIPLIER =
   (100 - FULL_CASTLE_MIXED_DISCOUNT_PERCENT) / 100;
