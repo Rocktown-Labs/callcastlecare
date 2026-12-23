@@ -34,7 +34,7 @@ const arkansasCities = [
 const bookingSteps = [
   {
     description:
-      "Pick lawn care, laundry, window washing, or a qualified bundle.",
+      "Pick lawn care, laundry, window washing, pressure washing, or a qualified bundle.",
     icon: Check,
     title: "Choose services",
   },

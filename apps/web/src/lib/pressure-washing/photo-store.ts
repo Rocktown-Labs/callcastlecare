@@ -1,20 +1,17 @@
 /**
  * In-memory photo previews for the pressure washing prototype.
  *
- * Files never leave the browser. Object URLs live for the page session, so they
- * survive client-side navigation from the Hero to /book, but not a reload.
+ * Files never leave the browser. The `File` objects live in memory for the page
+ * session, so they survive client-side navigation from the Hero to /book, but
+ * not a reload. Previews draw the `File` straight onto a canvas, so no object
+ * URL string is ever created or put into an HTML attribute.
  *
  * PRODUCTION BLOCKER: real photo upload to R2 (signed upload URL, size and type
  * checks, link to the quote request) is not built. See docs/pressure-washing-prototype.md.
  */
 import { useSyncExternalStore } from "react";
 
-interface StoredPhoto {
-  file: File;
-  url: string;
-}
-
-const photos = new Map<string, StoredPhoto>();
+const photos = new Map<string, File>();
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -25,32 +22,22 @@ const emit = () => {
   }
 };
 
-const createObjectUrl = (file: File) =>
-  typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : "";
-
 export const addPressureWashingPhoto = (file: File) => {
   const id =
     globalThis.crypto?.randomUUID?.() ??
     `photo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  photos.set(id, { file, url: createObjectUrl(file) });
+  photos.set(id, file);
   emit();
   return { id, name: file.name };
 };
 
 export const removePressureWashingPhoto = (id: string) => {
-  const photo = photos.get(id);
-  if (photo?.url && typeof URL.revokeObjectURL === "function") {
-    URL.revokeObjectURL(photo.url);
-  }
   photos.delete(id);
   emit();
 };
 
-/** Only ever returns a same-page `blob:` object URL, never file-derived text. */
-export const getPressureWashingPhotoUrl = (id: string) => {
-  const url = photos.get(id)?.url;
-  return url?.startsWith("blob:") ? url : null;
-};
+export const getPressureWashingPhotoFile = (id: string) =>
+  photos.get(id) ?? null;
 
 export const countAvailablePressureWashingPhotos = (
   draftPhotos: readonly { id: string }[]

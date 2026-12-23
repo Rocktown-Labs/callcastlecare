@@ -74,7 +74,8 @@ const MapTextButton = ({
 }) => (
   <button
     className={cn(
-      "flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700",
+      "flex h-11 min-w-0 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-[13px] font-semibold text-slate-700 sm:gap-2 sm:text-sm",
+      "[&_svg]:size-3.5 [&_svg]:shrink-0 sm:[&_svg]:size-4",
       "disabled:opacity-40"
     )}
     disabled={disabled}
@@ -387,19 +388,22 @@ const AerialDrawMapClient = ({
         ) : null}
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div
+        className="grid grid-cols-3 gap-1.5 sm:gap-2"
+        data-testid="aerial-draw-actions"
+      >
         <MapTextButton
           disabled={polygon.length === 0}
           onClick={() => onPolygonChange(polygon.slice(0, -1))}
         >
-          <Undo2 className="size-4" />
+          <Undo2 aria-hidden="true" />
           Undo
         </MapTextButton>
         <MapTextButton
           disabled={polygon.length === 0}
           onClick={() => onPolygonChange([])}
         >
-          <Trash2 className="size-4" />
+          <Trash2 aria-hidden="true" />
           Clear
         </MapTextButton>
         <MapTextButton
@@ -409,7 +413,7 @@ const AerialDrawMapClient = ({
             setViewCenter(center);
           }}
         >
-          <RotateCcw className="size-4" />
+          <RotateCcw aria-hidden="true" />
           Redraw
         </MapTextButton>
       </div>

@@ -218,13 +218,6 @@ describe("BookingWizard pressure washing invoice", () => {
     window.localStorage.clear();
     navigate.mockClear();
     session.current = null;
-    vi.stubGlobal(
-      "URL",
-      Object.assign(URL, {
-        createObjectURL: vi.fn(() => "blob:mock-photo"),
-        revokeObjectURL: vi.fn(),
-      })
-    );
   });
 
   it("hides cash later for new customers", async () => {

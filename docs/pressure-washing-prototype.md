@@ -12,7 +12,7 @@ Status: **prototype only**. Nothing in this branch charges money, writes to the 
 - Draft persistence in `localStorage` key `callcastlecare.pressure-washing-draft.v1` (`apps/web/src/lib/pressure-washing/draft.ts`, Zod validated).
 - Aerial draw map (`apps/web/src/components/pressure-washing/aerial-draw-map.tsx`), client only, guarded for SSR.
 - Price before contact for pressure washing: Schedule, Details, Products, Plans, Contact, Invoice. Other services keep the legacy step order. The Hero sends pressure washing bookings to step `details`.
-- Hero grid A/B test via `?heroGrid=A|B` (Zod validated in `apps/web/src/routes/index.tsx`) with a visible "Prototype layout" toggle. A is `grid-cols-4` (default), B is `grid-cols-2`.
+- Hero service grid is locked to Variant A: all 4 services in one row (`grid-cols-4`) on desktop and mobile. Cameron picked A, so the A/B toggle and the `?heroGrid` param are removed.
 - `apps/web/src/components/home/services.tsx` grid is `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`.
 
 ## Locked pricing (integer cents)
@@ -41,7 +41,7 @@ Status: **prototype only**. Nothing in this branch charges money, writes to the 
 ## Guardrails in the UX
 
 - Spigot "No" blocks online booking and points to the help page (`/help`). No real phone number is shown.
-- At least one photo is required. Photos stay as local browser previews.
+- At least one photo is required. Photos stay in browser memory as `File` objects. Previews are drawn onto a `<canvas>` with `createImageBitmap`, so no object URL is made or put into an `<img src>`.
 - Cars-moved confirmation and the prep checklist are required.
 - Surfaces: concrete, asphalt or pavers. Gravel is not offered.
 - Gutter brightening only shows (and only prices) when the house is in scope. This was a prototype call; flip it in `calculatePressureWashingQuote` and the configurator if driveway-only customers should get it.
@@ -121,7 +121,7 @@ The prototype uses a small custom SVG + `<img>` tile renderer with zero new depe
 | Hero A/B grid and configurator | Verified by component tests and local browser run |
 | AR GIS tiles | Loaded live from gis.arkansas.gov in a local browser run |
 | RentCast house prefill | Uses the existing address validation endpoint; fallback notice when data is missing. Real values depend on the server's RentCast key |
-| Photo upload | **Mocked**: local object URL previews only, no R2 |
+| Photo upload | **Mocked**: in-memory `File` drawn to a canvas preview, no R2 |
 | Checkout, deposit, payment | **Mocked**: prototype confirmation, no checkout or quote-request call |
 | Database writes, admin views, dispatch | **Not built** (see blockers) |
 | Phone fallback | **Placeholder**: links to `/help`, no real number |
@@ -132,10 +132,9 @@ There is no automatic PR preview for this repo (only the Pullfrog review workflo
 
 ```bash
 bun install
-bun run dev:web          # http://localhost:3001
-# Hero A: http://localhost:3001/?heroGrid=A
-# Hero B: http://localhost:3001/?heroGrid=B
-# Booking: http://localhost:3001/book
+cd apps/web && VITE_SERVER_URL=/api bunx vite dev --port 3011
+# Home: http://localhost:3011/
+# Booking: http://localhost:3011/book
 bun run test
 bun run build
 ```

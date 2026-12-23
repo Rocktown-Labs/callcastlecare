@@ -1,8 +1,7 @@
-import { createFileRoute, useSearch } from "@tanstack/react-router";
-import { z } from "zod";
+import { createFileRoute } from "@tanstack/react-router";
 
 import EarnCtaSection from "@/components/home/earn-cta";
-import HeroSection, { heroGridVariants } from "@/components/home/hero";
+import HeroSection from "@/components/home/hero";
 import MarketingLayout from "@/components/home/marketing-layout";
 import ServicesSection from "@/components/home/services";
 
@@ -12,30 +11,13 @@ const homeDescription =
   "Book fast, affordable lawn care, laundry pickup, window washing, and pressure washing with CastleCare across Arkansas.";
 const homeImage = `${siteUrl}/callcastlecare/media/home-og.png`;
 
-// Prototype A/B switch for the Hero service grid. Unknown values fall back
-// to the default layout instead of erroring.
-const homeSearchSchema = z.object({
-  heroGrid: z.enum(heroGridVariants).optional(),
-});
-
-const parseHomeSearch = (
-  search: Record<string, unknown>
-): z.infer<typeof homeSearchSchema> => {
-  const result = homeSearchSchema.safeParse(search);
-  return result.success ? result.data : {};
-};
-
-const HomeComponent = () => {
-  const { heroGrid } = useSearch({ from: "/" });
-
-  return (
-    <MarketingLayout>
-      <HeroSection heroGrid={heroGrid ?? "A"} />
-      <ServicesSection />
-      <EarnCtaSection />
-    </MarketingLayout>
-  );
-};
+const HomeComponent = () => (
+  <MarketingLayout>
+    <HeroSection />
+    <ServicesSection />
+    <EarnCtaSection />
+  </MarketingLayout>
+);
 
 export const Route = createFileRoute("/")({
   component: HomeComponent,
@@ -105,5 +87,4 @@ export const Route = createFileRoute("/")({
       },
     ],
   }),
-  validateSearch: parseHomeSearch,
 });

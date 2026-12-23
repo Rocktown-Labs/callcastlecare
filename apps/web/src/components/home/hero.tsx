@@ -1,7 +1,7 @@
 import { Button } from "@callcastlecare/ui/components/button";
 import { Label } from "@callcastlecare/ui/components/label";
 import { cn } from "@callcastlecare/ui/lib/utils";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { Image } from "@unpic/react";
 import { Calendar, ChevronDown, Clock } from "lucide-react";
 import type { FormEvent } from "react";
@@ -56,19 +56,7 @@ type BookingErrors = Partial<
   Record<keyof z.infer<typeof bookingSchema>, string>
 >;
 
-export const heroGridVariants = ["A", "B"] as const;
-export type HeroGridVariant = (typeof heroGridVariants)[number];
-
-const heroGridClassName: Record<HeroGridVariant, string> = {
-  A: "grid-cols-4",
-  B: "grid-cols-2",
-};
-
-export default function HeroSection({
-  heroGrid = "A",
-}: {
-  heroGrid?: HeroGridVariant;
-}) {
+export default function HeroSection() {
   const navigate = useNavigate({ from: "/" });
   const [pressureWashing, setPressureWashing] = useState<PressureWashingDraft>(
     createEmptyPressureWashingDraft
@@ -294,37 +282,9 @@ export default function HeroSection({
           <h2 className="text-lg font-bold text-white">Book a service</h2>
 
           <div className="mt-5 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <Label className="text-white/60">Services</Label>
-              <fieldset
-                aria-label="Prototype layout"
-                className="flex items-center gap-1 rounded-full border border-dashed border-white/20 px-2 py-0.5 text-[11px] text-white/50"
-                data-testid="hero-grid-toggle"
-              >
-                <span>Prototype layout</span>
-                {heroGridVariants.map((variant) => (
-                  <Link
-                    aria-current={variant === heroGrid ? "true" : undefined}
-                    className={cn(
-                      "rounded-full px-1.5 font-bold",
-                      variant === heroGrid
-                        ? "bg-lime-300 text-slate-950"
-                        : "hover:text-white"
-                    )}
-                    key={variant}
-                    replace
-                    resetScroll={false}
-                    search={{ heroGrid: variant }}
-                    to="/"
-                  >
-                    {variant}
-                  </Link>
-                ))}
-              </fieldset>
-            </div>
+            <Label className="text-white/60">Services</Label>
             <div
-              className={cn("grid gap-2", heroGridClassName[heroGrid])}
-              data-hero-grid={heroGrid}
+              className="grid grid-cols-4 gap-2"
               data-testid="hero-service-grid"
             >
               {serviceOptions.map(({ icon: Icon, id, name }) => {

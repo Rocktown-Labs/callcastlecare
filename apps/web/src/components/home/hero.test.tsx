@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -17,13 +16,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...(actual as object),
-    Link: ({
-      children,
-      search,
-    }: {
-      children: ReactNode;
-      search: { heroGrid: string };
-    }) => <a href={`/?heroGrid=${search.heroGrid}`}>{children}</a>,
     useNavigate: () => navigate,
   };
 });
@@ -53,16 +45,12 @@ describe("HeroSection", () => {
     mockFetch();
   });
 
-  it.each([
-    ["A", "grid-cols-4"],
-    ["B", "grid-cols-2"],
-  ] as const)("uses the %s grid layout", (variant, className) => {
-    render(<HeroSection heroGrid={variant} />);
+  it("shows all 4 services in one row with no layout toggle", () => {
+    render(<HeroSection />);
     const grid = screen.getByTestId("hero-service-grid");
-    expect(grid.className).toContain(className);
-    expect(screen.getByTestId("hero-grid-toggle").textContent).toContain(
-      "Prototype layout"
-    );
+    expect(grid.className).toContain("grid-cols-4");
+    expect(grid.querySelectorAll("button")).toHaveLength(4);
+    expect(screen.queryByText("Prototype layout")).toBeNull();
   });
 
   it("opens the shared configurator when pressure washing is picked and saves the draft", async () => {

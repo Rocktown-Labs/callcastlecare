@@ -35,12 +35,13 @@ import {
 import type { PressureWashingDraft } from "@/lib/pressure-washing/draft";
 import {
   addPressureWashingPhoto,
-  getPressureWashingPhotoUrl,
+  getPressureWashingPhotoFile,
   removePressureWashingPhoto,
   usePressureWashingPhotoStoreVersion,
 } from "@/lib/pressure-washing/photo-store";
 
 import { AerialDrawMap } from "./aerial-draw-map";
+import { PhotoThumbnail } from "./photo-thumbnail";
 
 const formatCents = (cents: number) =>
   new Intl.NumberFormat("en-US", {
@@ -282,18 +283,14 @@ const PhotoSection = ({
       {photos.length > 0 ? (
         <ul aria-label="Selected photos" className="grid grid-cols-3 gap-2">
           {photos.map((photo) => {
-            const url = getPressureWashingPhotoUrl(photo.id);
+            const file = getPressureWashingPhotoFile(photo.id);
             return (
               <li
                 className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
                 key={photo.id}
               >
-                {url ? (
-                  <img
-                    alt={photo.name}
-                    className="aspect-square w-full object-cover"
-                    src={url}
-                  />
+                {file ? (
+                  <PhotoThumbnail file={file} label={photo.name} />
                 ) : (
                   <div className="flex aspect-square items-center justify-center p-2 text-center text-[11px] text-slate-500">
                     Add this photo again
