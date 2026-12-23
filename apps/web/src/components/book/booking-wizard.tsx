@@ -56,12 +56,16 @@ import {
   getPressureWashingConfirmationErrors,
   getPressureWashingDetailErrors,
   getPressureWashingQuote,
+  PRESSURE_WASHING_DRAFT_STORAGE_KEY,
   readStoredPressureWashingDraft,
   syncPressureWashingAddress,
   writeStoredPressureWashingDraft,
 } from "@/lib/pressure-washing/draft";
 import type { PressureWashingDraft } from "@/lib/pressure-washing/draft";
-import { countAvailablePressureWashingPhotos } from "@/lib/pressure-washing/photo-store";
+import {
+  clearPressureWashingPhotos,
+  countAvailablePressureWashingPhotos,
+} from "@/lib/pressure-washing/photo-store";
 import {
   bookingTimeSlots,
   fetchBookingAvailability,
@@ -1093,7 +1097,11 @@ const buildInitialDraft = (
       ...props.initialContact,
     },
     date: props.initialDate || activeStoredDraft?.date || "",
-    pressureWashing: readStoredPressureWashingDraft(),
+    // Only a resumed booking restores pressure washing answers. A fresh visit
+    // from the Hero starts clean.
+    pressureWashing: props.initialResumeDraft
+      ? readStoredPressureWashingDraft()
+      : createEmptyPressureWashingDraft(),
     serviceDetails: normalizeServiceDetails(initialDraft, activeStoredDraft),
     services: sortServiceIds(resolveInitialServices(props, activeStoredDraft)),
     timeSlot: props.initialTimeSlot || activeStoredDraft?.timeSlot || "",
@@ -2494,7 +2502,7 @@ const BookingWizard = (props: BookingWizardProps) => {
     window.localStorage.setItem(storageKey, JSON.stringify(draft));
   }, [draft]);
 
-  // Shared with the Hero configurator so both always show the same draft.
+  // Saved so a resumed booking can restore pressure washing answers.
   useEffect(() => {
     writeStoredPressureWashingDraft(draft.pressureWashing);
   }, [draft.pressureWashing]);
@@ -2708,6 +2716,8 @@ const BookingWizard = (props: BookingWizardProps) => {
     const nextDraft = emptyDraft(props);
     window.localStorage.removeItem(storageKey);
     window.localStorage.removeItem(trackingKey);
+    window.localStorage.removeItem(PRESSURE_WASHING_DRAFT_STORAGE_KEY);
+    clearPressureWashingPhotos();
     setPrototypeConfirmation(null);
     setDraft(nextDraft);
     setErrors({});
@@ -2778,6 +2788,16 @@ const BookingWizard = (props: BookingWizardProps) => {
       isReturningCustomer
     );
     setErrors(nextErrors);
+    // Open the pressure washing accordion when its answers block Details, so
+    // the errors are never hidden inside a closed panel.
+    if (
+      step === 2 &&
+      hasPressureWashing(draft) &&
+      Object.keys(getPressureWashingDetailErrors(draft.pressureWashing))
+        .length > 0
+    ) {
+      setOpenDetailService("pressure-washing");
+    }
     return Object.keys(nextErrors).length === 0;
   };
 
@@ -3314,7 +3334,10 @@ const BookingWizard = (props: BookingWizardProps) => {
         </StepPanel>
 
         <StepPanel
-          isComplete={Object.keys(errors).length === 0 && activeStep > 2}
+          isComplete={
+            Object.keys(errors).length === 0 &&
+            stepOrder.indexOf(activeStep) > stepOrder.indexOf(2)
+          }
           isOpen={activeStep === 2}
           number={getStepNumber(2)}
           title="Service details"
@@ -3817,13 +3840,17 @@ const BookingWizard = (props: BookingWizardProps) => {
             ) : null}
 
             {hasPressureWashing(draft) ? (
-              <section
-                aria-label="Pressure washing details"
-                className="grid gap-3 rounded-3xl border border-slate-200 bg-slate-50 p-3 sm:p-4"
+              <QuestionAccordion
+                icon={serviceQuestionIcons.pressureWashing}
+                isComplete={
+                  Object.keys(
+                    getPressureWashingDetailErrors(draft.pressureWashing)
+                  ).length === 0
+                }
+                isOpen={openDetailService === "pressure-washing"}
+                onOpen={() => setOpenDetailService("pressure-washing")}
+                title="Tell us about the pressure washing"
               >
-                <h3 className="text-base font-black text-slate-950">
-                  Pressure washing
-                </h3>
                 <PressureWashingConfigurator
                   address={
                     draft.addressLatitude !== null &&
@@ -3843,7 +3870,7 @@ const BookingWizard = (props: BookingWizardProps) => {
                   travelFeeCents={draft.travel?.feeCents ?? 0}
                   value={draft.pressureWashing}
                 />
-              </section>
+              </QuestionAccordion>
             ) : null}
 
             <label className="grid gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
@@ -4405,7 +4432,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                       </ul>
                       <button
                         className="mt-2 font-semibold underline underline-offset-4"
-                        onClick={() => goToStep(2)}
+                        onClick={() => {
+                          setOpenDetailService("pressure-washing");
+                          goToStep(2);
+                        }}
                         type="button"
                       >
                         Back to details

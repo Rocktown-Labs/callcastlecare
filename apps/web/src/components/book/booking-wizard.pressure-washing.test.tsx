@@ -3,7 +3,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PRESSURE_WASHING_DRAFT_STORAGE_KEY } from "@/lib/pressure-washing/draft";
+import {
+  createEmptyPressureWashingDraft,
+  PRESSURE_WASHING_DRAFT_STORAGE_KEY,
+} from "@/lib/pressure-washing/draft";
+import { countAvailablePressureWashingPhotos } from "@/lib/pressure-washing/photo-store";
 import { bookingTimeSlots } from "@/lib/scheduling";
 
 import BookingWizard, { getStepOrder } from "./booking-wizard";
@@ -188,6 +192,149 @@ describe("BookingWizard with pressure washing", () => {
       "/api/v1/checkout/quote-request"
     );
     expect(calledPaths(fetchMock)).not.toContain("/api/v1/checkout/session");
+  });
+});
+
+const readStoredPressureWashing = () =>
+  JSON.parse(
+    window.localStorage.getItem(PRESSURE_WASHING_DRAFT_STORAGE_KEY) ?? "{}"
+  ) as {
+    driveway?: { preset?: string };
+    photos?: { id: string }[];
+    scope?: string;
+  };
+
+const renderFromHero = (services: ("lawncare" | "pressure-washing")[]) =>
+  render(
+    <BookingWizard
+      initialAddress="100 Example Ave, Searcy, AR"
+      initialDate={futureDateValue()}
+      initialServices={services}
+      initialStep="details"
+      initialTimeSlot="10:00 AM - 12:00 PM"
+    />
+  );
+
+describe("BookingWizard pressure washing accordion", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    navigate.mockClear();
+    session.current = null;
+  });
+
+  it("opens Details from the Hero with the accordion open and a fresh draft", async () => {
+    mockFetch();
+    // A stale answer from an earlier visit must not leak into a new booking.
+    const stale = createEmptyPressureWashingDraft();
+    window.localStorage.setItem(
+      PRESSURE_WASHING_DRAFT_STORAGE_KEY,
+      JSON.stringify({
+        ...stale,
+        driveway: { ...stale.driveway, preset: "three-car" },
+        scope: "driveway",
+      })
+    );
+
+    renderFromHero(["pressure-washing"]);
+
+    expect(
+      screen.getByRole("button", {
+        name: /tell us about the pressure washing/iu,
+      })
+    ).toBeTruthy();
+    expect(
+      await screen.findByTestId("pressure-washing-configurator")
+    ).toBeTruthy();
+    expect(
+      screen.queryByTestId("pressure-washing-summary")?.textContent ?? ""
+    ).not.toContain("$279");
+    await waitFor(() => {
+      expect(readStoredPressureWashing().scope).toBe("");
+    });
+  });
+
+  it("switches cleanly between bundled lawncare and pressure washing", async () => {
+    mockFetch();
+    renderFromHero(["lawncare", "pressure-washing"]);
+
+    // Lawncare is first, so it opens first.
+    expect(
+      await screen.findByText("Maintained and ready for a clean cut.")
+    ).toBeTruthy();
+    expect(screen.queryByTestId("pressure-washing-configurator")).toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /tell us about the pressure washing/iu,
+      })
+    );
+    expect(
+      await screen.findByTestId("pressure-washing-configurator")
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("Maintained and ready for a clean cut.")
+    ).toBeNull();
+
+    fillDrivewayDetails();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /how tall is the grass/iu })
+    );
+    expect(screen.queryByTestId("pressure-washing-configurator")).toBeNull();
+    expect(
+      screen.getByText("Maintained and ready for a clean cut.")
+    ).toBeTruthy();
+
+    // Answers survive switching back.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /tell us about the pressure washing/iu,
+      })
+    );
+    const summary = await screen.findByTestId("pressure-washing-summary");
+    expect(summary.textContent).toContain("$199");
+  });
+
+  it("opens the pressure washing accordion when its answers block Details", async () => {
+    mockFetch();
+    renderFromHero(["lawncare", "pressure-washing"]);
+    await screen.findByText("Maintained and ready for a clean cut.");
+
+    clickContinue();
+
+    expect(
+      await screen.findByTestId("pressure-washing-configurator")
+    ).toBeTruthy();
+  });
+
+  it("clears the pressure washing draft and photos with Clear booking", async () => {
+    mockFetch();
+    renderFromHero(["pressure-washing"]);
+    await screen.findByTestId("pressure-washing-configurator");
+    fillDrivewayDetails();
+    fireEvent.change(screen.getByLabelText("Add pressure washing photos"), {
+      target: {
+        files: [new File(["x"], "driveway.jpg", { type: "image/jpeg" })],
+      },
+    });
+
+    let photos: { id: string }[] = [];
+    await waitFor(() => {
+      const stored = readStoredPressureWashing();
+      expect(stored.scope).toBe("driveway");
+      photos = stored.photos ?? [];
+      expect(photos).toHaveLength(1);
+    });
+    expect(countAvailablePressureWashingPhotos(photos)).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /clear booking/iu }));
+
+    expect(countAvailablePressureWashingPhotos(photos)).toBe(0);
+    await waitFor(() => {
+      const stored = readStoredPressureWashing();
+      expect(stored.scope ?? "").toBe("");
+      expect(stored.photos ?? []).toHaveLength(0);
+    });
   });
 });
 

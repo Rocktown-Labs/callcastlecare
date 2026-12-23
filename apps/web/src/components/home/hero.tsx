@@ -5,19 +5,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { Image } from "@unpic/react";
 import { Calendar, ChevronDown, Clock } from "lucide-react";
 import type { FormEvent } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { PressureWashingConfigurator } from "@/components/pressure-washing/pressure-washing-configurator";
-import {
-  applyPropertyPrefill,
-  createEmptyPressureWashingDraft,
-  readStoredPressureWashingDraft,
-  syncPressureWashingAddress,
-  writeStoredPressureWashingDraft,
-} from "@/lib/pressure-washing/draft";
-import type { PressureWashingDraft } from "@/lib/pressure-washing/draft";
 import {
   bookingTimeSlots,
   fetchBookingAvailability,
@@ -28,12 +19,7 @@ import { serviceIdSchema, serviceOptions } from "@/lib/service-catalog";
 
 import { RadarAddressInput } from "./radar-address-input";
 import ServiceAvailability from "./service-availability";
-import { validateAddress } from "./use-radar-address-autocomplete";
-import type {
-  PropertyEstimate,
-  RadarAddressSuggestion,
-  TravelEstimateClient,
-} from "./use-radar-address-autocomplete";
+import type { RadarAddressSuggestion } from "./use-radar-address-autocomplete";
 
 const todayDateValue = () => new Date().toISOString().slice(0, 10);
 
@@ -58,18 +44,6 @@ type BookingErrors = Partial<
 
 export default function HeroSection() {
   const navigate = useNavigate({ from: "/" });
-  const [pressureWashing, setPressureWashing] = useState<PressureWashingDraft>(
-    createEmptyPressureWashingDraft
-  );
-  const [isPressureWashingLoaded, setIsPressureWashingLoaded] = useState(false);
-  const [addressPoint, setAddressPoint] = useState<{
-    lat: number;
-    lng: number;
-  } | null>(null);
-  const [property, setProperty] = useState<PropertyEstimate | null>(null);
-  const [travel, setTravel] = useState<TravelEstimateClient | null>(null);
-  const [isPropertyLoading, setIsPropertyLoading] = useState(false);
-  const addressLookupId = useRef(0);
   const [selectedServices, setSelectedServices] = useState<ServiceId[]>([]);
   const [address, setAddress] = useState("");
   const [date, setDate] = useState("");
@@ -113,25 +87,6 @@ export default function HeroSection() {
     };
   }, [date, selectedTimeSlot]);
 
-  // Client-only: the draft lives in localStorage, so load it after mount to
-  // keep the server render and the first client render identical.
-  useEffect(() => {
-    // eslint-disable-next-line react/react-compiler -- Read localStorage after hydration so server and client markup match.
-    setPressureWashing(readStoredPressureWashingDraft());
-    setIsPressureWashingLoaded(true);
-  }, []);
-
-  // Write only after the stored draft is in state, so the empty initial draft
-  // never overwrites it.
-  useEffect(() => {
-    if (isPressureWashingLoaded) {
-      writeStoredPressureWashingDraft(pressureWashing);
-    }
-  }, [isPressureWashingLoaded, pressureWashing]);
-
-  const isPressureWashingSelected =
-    selectedServices.includes("pressure-washing");
-
   const toggleService = (serviceId: ServiceId) => {
     setSelectedServices((current) =>
       current.includes(serviceId)
@@ -144,63 +99,13 @@ export default function HeroSection() {
   const handleAddressChange = (value: string) => {
     setAddress(value);
     setIsAddressValidated(false);
-    setAddressPoint(null);
-    setProperty(null);
-    setTravel(null);
-    addressLookupId.current += 1;
-    setIsPropertyLoading(false);
     setErrors((current) => ({ ...current, address: undefined }));
   };
 
-  const handleAddressSelect = async (suggestion: RadarAddressSuggestion) => {
+  const handleAddressSelect = (suggestion: RadarAddressSuggestion) => {
     setAddress(suggestion.label);
     setIsAddressValidated(true);
     setErrors((current) => ({ ...current, address: undefined }));
-    const suggestionPoint =
-      suggestion.latitude !== null && suggestion.longitude !== null
-        ? { lat: suggestion.latitude, lng: suggestion.longitude }
-        : null;
-    setAddressPoint(suggestionPoint);
-    setProperty(suggestion.property ?? null);
-    setTravel(suggestion.travel ?? null);
-    setPressureWashing((current) =>
-      applyPropertyPrefill(
-        syncPressureWashingAddress(current, suggestionPoint),
-        suggestion.property ?? null
-      )
-    );
-
-    addressLookupId.current += 1;
-    const lookupId = addressLookupId.current;
-    setIsPropertyLoading(true);
-    try {
-      const validated = await validateAddress(suggestion.label, {
-        includeProperty: true,
-      });
-      if (validated && lookupId === addressLookupId.current) {
-        const validatedPoint =
-          validated.latitude !== null && validated.longitude !== null
-            ? { lat: validated.latitude, lng: validated.longitude }
-            : null;
-        if (validatedPoint) {
-          setAddressPoint(validatedPoint);
-        }
-        setProperty(validated.property ?? null);
-        setTravel(validated.travel ?? null);
-        setPressureWashing((current) =>
-          applyPropertyPrefill(
-            syncPressureWashingAddress(current, validatedPoint),
-            validated.property ?? null
-          )
-        );
-      }
-    } catch {
-      // Home size stays editable, so a failed lookup only skips the prefill.
-    } finally {
-      if (lookupId === addressLookupId.current) {
-        setIsPropertyLoading(false);
-      }
-    }
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -316,43 +221,13 @@ export default function HeroSection() {
             ) : null}
           </div>
 
-          {isPressureWashingSelected ? (
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Delegated Enter guard for the inputs inside; the section itself is not a control.
-            <section
-              aria-label="Pressure washing details"
-              className="mt-5 max-h-[70vh] overflow-y-auto rounded-2xl bg-white p-3 text-slate-950"
-              onKeyDown={(event) => {
-                // The configurator sits inside the hero form; Enter in its
-                // inputs must not submit the booking form.
-                if (
-                  event.key === "Enter" &&
-                  event.target instanceof HTMLInputElement
-                ) {
-                  event.preventDefault();
-                }
-              }}
-            >
-              <PressureWashingConfigurator
-                // A restored draft keeps its address point, so the map stays on the saved outline.
-                address={addressPoint ?? pressureWashing.addressPoint}
-                onChange={setPressureWashing}
-                property={property}
-                propertyLoading={isPropertyLoading}
-                travelFeeCents={travel?.feeCents ?? 0}
-                value={pressureWashing}
-              />
-            </section>
-          ) : null}
-
           <div className="mt-5 flex flex-col gap-2">
             <Label className="text-white/60">Address</Label>
             <RadarAddressInput
               error={errors.address}
               isValidated={isAddressValidated}
               onChange={handleAddressChange}
-              onSelectSuggestion={(suggestion) => {
-                void handleAddressSelect(suggestion);
-              }}
+              onSelectSuggestion={handleAddressSelect}
               tone="dark"
               value={address}
             />

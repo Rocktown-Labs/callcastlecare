@@ -6,12 +6,11 @@ Status: **prototype only**. Nothing in this branch charges money, writes to the 
 
 - Service catalog entry `pressure-washing` (`apps/web/src/lib/service-catalog.ts`). The card uses the placeholder image `technician-van-night.png` until real photos exist.
 - Shared pricing engine in `packages/api/src/pressure-washing.ts` (integer cents everywhere), exported from `@callcastlecare/api`.
-- Shared configurator (`apps/web/src/components/pressure-washing/pressure-washing-configurator.tsx`) used in two places:
-  - the home Hero (expands when Pressure Washing is selected), and
-  - the `/book` wizard Details step.
-- Draft persistence in `localStorage` key `callcastlecare.pressure-washing-draft.v1` (`apps/web/src/lib/pressure-washing/draft.ts`, Zod validated).
+- Configurator (`apps/web/src/components/pressure-washing/pressure-washing-configurator.tsx`) lives only in the `/book` wizard Details step, inside a "Tell us about the pressure washing" question accordion like lawncare, laundry and window washing. The Hero does not host it.
+- Same flow as every other service: the Hero only highlights the Pressure Washing tile, then "Get quote" opens `/book` with `step=details`.
+- Draft persistence in `localStorage` key `callcastlecare.pressure-washing-draft.v1` (`apps/web/src/lib/pressure-washing/draft.ts`, Zod validated). A new visit from the Hero starts with a fresh pressure washing draft. Only "Continue where you left off" (or a saved quote link) restores it. "Clear booking" removes the key and drops the in-memory photos.
 - Aerial draw map (`apps/web/src/components/pressure-washing/aerial-draw-map.tsx`), client only, guarded for SSR.
-- Price before contact for pressure washing: Schedule, Details, Products, Plans, Contact, Invoice. Other services keep the legacy step order. The Hero sends pressure washing bookings to step `details`.
+- Price before contact for pressure washing: Schedule, Details, Products, Plans, Contact, Invoice. Other services keep the legacy step order. The Hero sends pressure washing bookings to step `details`, where the address prefill (RentCast home size, map centering) runs.
 - Hero service grid is locked to Variant A: all 4 services in one row (`grid-cols-4`) on desktop and mobile. Cameron picked A, so the A/B toggle and the `?heroGrid` param are removed.
 - `apps/web/src/components/home/services.tsx` grid is `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`.
 
@@ -118,7 +117,7 @@ The prototype uses a small custom SVG + `<img>` tile renderer with zero new depe
 | Validation (cars moved, spigot, gravel, photos, prep, stain) | Verified by unit tests |
 | Draft persistence in localStorage | Verified by unit and component tests |
 | Step order and price before contact | Verified by component tests and local browser run |
-| Hero A/B grid and configurator | Verified by component tests and local browser run |
+| Hero grid (selection only) and /book Details accordion | Verified by component tests and local browser run |
 | AR GIS tiles | Loaded live from gis.arkansas.gov in a local browser run |
 | RentCast house prefill | Uses the existing address validation endpoint; fallback notice when data is missing. Real values depend on the server's RentCast key |
 | Photo upload | **Mocked**: in-memory `File` drawn to a canvas preview, no R2 |

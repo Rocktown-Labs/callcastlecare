@@ -2,10 +2,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  createEmptyPressureWashingDraft,
-  PRESSURE_WASHING_DRAFT_STORAGE_KEY,
-} from "@/lib/pressure-washing/draft";
 import { bookingTimeSlots } from "@/lib/scheduling";
 
 import HeroSection from "./hero";
@@ -53,47 +49,18 @@ describe("HeroSection", () => {
     expect(screen.queryByText("Prototype layout")).toBeNull();
   });
 
-  it("opens the shared configurator when pressure washing is picked and saves the draft", async () => {
+  it("only highlights the pressure washing tile; the configurator lives in /book", () => {
     render(<HeroSection />);
+    const tile = screen.getByRole("button", { name: /pressure washing/iu });
+    expect(tile.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(tile);
+
+    expect(tile.getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByTestId("pressure-washing-configurator")).toBeNull();
-
-    fireEvent.click(screen.getByRole("button", { name: /pressure washing/iu }));
-    expect(screen.getByTestId("pressure-washing-configurator")).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: /^driveway/iu }));
-    fireEvent.click(screen.getByRole("button", { name: /1-car/iu }));
-
-    expect(
-      screen.getByTestId("pressure-washing-summary").textContent
-    ).toContain("$149");
-    await waitFor(() => {
-      const stored = JSON.parse(
-        window.localStorage.getItem(PRESSURE_WASHING_DRAFT_STORAGE_KEY) ?? "{}"
-      ) as { driveway?: { preset?: string }; scope?: string };
-      expect(stored.scope).toBe("driveway");
-      expect(stored.driveway?.preset).toBe("one-car");
-    });
+    expect(screen.queryByTestId("pressure-washing-summary")).toBeNull();
   });
 
-  it("restores a saved draft so the Hero and /book stay in sync", async () => {
-    const saved = createEmptyPressureWashingDraft();
-    window.localStorage.setItem(
-      PRESSURE_WASHING_DRAFT_STORAGE_KEY,
-      JSON.stringify({
-        ...saved,
-        driveway: { ...saved.driveway, preset: "three-car" },
-        scope: "driveway",
-      })
-    );
-    render(<HeroSection />);
-    fireEvent.click(screen.getByRole("button", { name: /pressure washing/iu }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByTestId("pressure-washing-summary").textContent
-      ).toContain("$279");
-    });
-  });
   it.each([
     [["pressure-washing"], "details"],
     [["laundry", "pressure-washing"], "details"],

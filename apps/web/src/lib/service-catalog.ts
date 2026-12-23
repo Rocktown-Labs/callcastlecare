@@ -535,6 +535,7 @@ export const comboSubscriptions: {
 export const serviceQuestionIcons = {
   bedding: Home,
   grass: Ruler,
+  pressureWashing: Droplets,
   windows: Grid2x2,
 } as const;
 
