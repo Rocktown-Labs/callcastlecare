@@ -278,7 +278,12 @@ const resolveHouseTier = (
   if (house.stories === "3+") {
     return "custom";
   }
-  if (!house.stories || house.homeSqft === null || house.homeSqft <= 0) {
+  if (
+    !house.stories ||
+    house.homeSqft === null ||
+    !Number.isFinite(house.homeSqft) ||
+    house.homeSqft <= 0
+  ) {
     return null;
   }
   return getHouseTier(house.homeSqft, house.stories);

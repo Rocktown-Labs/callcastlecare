@@ -1678,8 +1678,9 @@ const resolveInitialStep = (
     return 2;
   }
 
-  const hasSelectedProducts = initialDraft.services.every(
-    (serviceId) => initialDraft.products[serviceId]
+  // Pressure washing has no products entry; its plan comes from the quote.
+  const hasSelectedProducts = initialDraft.services.every((serviceId) =>
+    getSelectedProductId(initialDraft, serviceId)
   );
   if (requestedStep > 3 && !hasSelectedProducts) {
     return 3;
@@ -2686,7 +2687,9 @@ const BookingWizard = (props: BookingWizardProps) => {
 
   const goToStep = (
     step: WizardStep,
-    preferQuoteRoute = hasServerQuoteRoute
+    // The saved quote route reloads a server draft that has no pressure
+    // washing, so pressure washing carts stay on /book.
+    preferQuoteRoute = hasServerQuoteRoute && !hasPressureWashing(draft)
   ) => {
     setActiveStep(step);
     if (preferQuoteRoute && quoteRequestTrackingId) {

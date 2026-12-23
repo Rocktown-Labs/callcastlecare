@@ -60,6 +60,31 @@ export const PhotoThumbnail = ({
     let bitmap: ImageBitmap | null = null;
     setState("loading");
 
+    const paint = (source: ImageBitmap) => {
+      const ratio = Math.min(globalThis.devicePixelRatio || 1, MAX_PIXEL_RATIO);
+      const cssWidth = canvas.clientWidth || FALLBACK_SIZE;
+      const cssHeight = canvas.clientHeight || FALLBACK_SIZE;
+      canvas.width = Math.round(cssWidth * ratio);
+      canvas.height = Math.round(cssHeight * ratio);
+      const crop = getCoverCrop(
+        source.width,
+        source.height,
+        canvas.width,
+        canvas.height
+      );
+      context.drawImage(
+        source,
+        crop.x,
+        crop.y,
+        crop.width,
+        crop.height,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+      );
+    };
+
     const draw = async () => {
       try {
         bitmap = await createImageBitmap(file);
@@ -73,31 +98,17 @@ export const PhotoThumbnail = ({
         bitmap.close();
         return;
       }
-      const ratio = Math.min(globalThis.devicePixelRatio || 1, MAX_PIXEL_RATIO);
-      const cssWidth = canvas.clientWidth || FALLBACK_SIZE;
-      const cssHeight = canvas.clientHeight || FALLBACK_SIZE;
-      canvas.width = Math.round(cssWidth * ratio);
-      canvas.height = Math.round(cssHeight * ratio);
-      const crop = getCoverCrop(
-        bitmap.width,
-        bitmap.height,
-        canvas.width,
-        canvas.height
-      );
-      context.drawImage(
-        bitmap,
-        crop.x,
-        crop.y,
-        crop.width,
-        crop.height,
-        0,
-        0,
-        canvas.width,
-        canvas.height
-      );
-      // The pixels are on the canvas now; free the full-size decoded frame.
-      bitmap.close();
-      bitmap = null;
+      const loaded = bitmap;
+      try {
+        paint(loaded);
+      } catch {
+        setState("unsupported");
+        return;
+      } finally {
+        // Free the full-size decoded frame once it is on the canvas.
+        loaded.close();
+        bitmap = null;
+      }
       setState("ready");
     };
 
