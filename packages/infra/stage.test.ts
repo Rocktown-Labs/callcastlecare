@@ -4,6 +4,7 @@ import {
   API_ORIGIN,
   WEB_ORIGIN,
   getCorsOrigins,
+  getHyperdriveId,
   getPreviewApiOrigin,
   getPreviewName,
   getPreviewWebOrigin,
@@ -45,5 +46,34 @@ describe("infra stage helpers", () => {
       "https://pr-42.api.callcastlecare.com"
     );
     expect(getStripeWebhookOrigin("live_ubuntu")).toBe(API_ORIGIN);
+  });
+
+  it("resolves Hyperdrive IDs per stage", () => {
+    expect(
+      getHyperdriveId("pr-51", {
+        HYPERDRIVE_ID: "prod-id",
+        PREVIEW_HYPERDRIVE_ID: "preview-id",
+      })
+    ).toBe("preview-id");
+
+    expect(
+      getHyperdriveId("pr-51", {
+        HYPERDRIVE_ID: "fallback-id",
+        PREVIEW_HYPERDRIVE_ID: "   ",
+      })
+    ).toBe("fallback-id");
+
+    expect(
+      getHyperdriveId("live_ubuntu", {
+        PREVIEW_HYPERDRIVE_ID: "preview-id",
+      })
+    ).toBeUndefined();
+
+    expect(
+      getHyperdriveId("live_ubuntu", {
+        HYPERDRIVE_ID: "prod-id",
+        PREVIEW_HYPERDRIVE_ID: "preview-id",
+      })
+    ).toBe("prod-id");
   });
 });

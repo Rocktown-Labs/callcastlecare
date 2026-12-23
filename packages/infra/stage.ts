@@ -49,3 +49,16 @@ export const getStripeWebhookOrigin = (
   }
   return API_ORIGIN;
 };
+
+const nonEmpty = (value: string | undefined): string | undefined => {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+};
+
+export const getHyperdriveId = (
+  stage: string,
+  env: Record<string, string | undefined> = process.env
+): string | undefined =>
+  isPreviewStage(stage)
+    ? (nonEmpty(env.PREVIEW_HYPERDRIVE_ID) ?? nonEmpty(env.HYPERDRIVE_ID))
+    : nonEmpty(env.HYPERDRIVE_ID);

@@ -1,6 +1,10 @@
 import { configureAuth, getAuth } from "@callcastlecare/auth";
 import type { AuthConfig } from "@callcastlecare/auth";
-import { configureDatabase, db } from "@callcastlecare/db";
+import {
+  configureDatabase,
+  db,
+  runWithDatabaseScope,
+} from "@callcastlecare/db";
 import {
   env as validatedEnv,
   setRuntimeEnvSource,
@@ -15,6 +19,7 @@ import { toPublicSession, toPublicUser } from "./lib/auth";
 import { requestLogger, logger } from "./lib/logger";
 import { getRuntimeEnv, isOriginAllowed, originGuard } from "./lib/origin";
 import { configureQueue } from "./lib/queue";
+import { resolveWorkerRuntimeEnv } from "./lib/runtime-env";
 import { addressesRoutes } from "./routes/addresses";
 import { adminRoutes } from "./routes/admin";
 import { checkoutRoutes } from "./routes/checkout";
@@ -112,14 +117,9 @@ app.use("/*", originGuard());
 // Bind the database and auth stack to the request lifecycle. On Cloudflare
 // Workers the environment arrives via `c.env`; on the local Node dev server it
 // is read from process.env.
-// eslint-disable-next-line require-await
 app.use("/*", async (c, next) => {
   const incomingEnv = c.env as Record<string, unknown> | undefined;
-  const runtimeEnv =
-    incomingEnv && typeof incomingEnv.DATABASE_URL === "string"
-      ? (incomingEnv as Record<string, string | undefined>)
-      : process.env;
-  const databaseUrl = runtimeEnv.DATABASE_URL;
+  const { databaseUrl, runtimeEnv } = resolveWorkerRuntimeEnv(incomingEnv);
 
   if (!databaseUrl) {
     logger.error("DATABASE_URL is not configured in the runtime environment");
@@ -141,7 +141,23 @@ app.use("/*", async (c, next) => {
     return c.json({ error: "auth_not_configured" }, 500);
   }
 
-  return next();
+  let executionCtx:
+    | { waitUntil: (promise: Promise<unknown>) => void }
+    | undefined;
+  try {
+    const { executionCtx: ctx } = c;
+    executionCtx = ctx;
+  } catch {
+    executionCtx = undefined;
+  }
+
+  return await runWithDatabaseScope(
+    databaseUrl,
+    () => next(),
+    executionCtx
+      ? { deferCleanup: (cleanup) => executionCtx.waitUntil(cleanup) }
+      : undefined
+  );
 });
 
 app.use("/*", async (c, next) => {
