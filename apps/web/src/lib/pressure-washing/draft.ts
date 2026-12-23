@@ -12,7 +12,8 @@ import { z } from "zod";
 
 import type { PropertyEstimate } from "@/components/home/use-radar-address-autocomplete";
 
-import { polygonAreaSqft } from "./geo";
+import { distanceMeters, polygonAreaSqft } from "./geo";
+import type { LatLng } from "./geo";
 
 export const PRESSURE_WASHING_DRAFT_STORAGE_KEY =
   "callcastlecare.pressure-washing-draft.v1";
@@ -32,6 +33,8 @@ export const prepChecklistItems = [
   { id: "gatesUnlocked", label: "Gates unlocked" },
 ] as const;
 
+export const MAX_PRESSURE_WASHING_PHOTOS = 12;
+
 export type PrepChecklistId = (typeof prepChecklistItems)[number]["id"];
 
 export const pressureWashingDraftSchema = z.object({
@@ -40,6 +43,8 @@ export const pressureWashingDraftSchema = z.object({
     patio: z.boolean().catch(false),
     patioSqft: z.string().catch(""),
   }),
+  /** Address point the draft was last used for. Moving it resets address-specific data. */
+  addressPoint: latLngSchema.nullable().catch(null),
   driveway: z.object({
     carsWillBeMoved: z.boolean().catch(false),
     heavyStains: emptyable(["yes", "no"] as const).catch(""),
@@ -56,7 +61,7 @@ export const pressureWashingDraftSchema = z.object({
   /** Photo ids + names only. File bytes stay in memory (see photo-store.ts). */
   photos: z
     .array(z.object({ id: z.string(), name: z.string() }))
-    .max(12)
+    .max(MAX_PRESSURE_WASHING_PHOTOS)
     .catch([]),
   prep: z.object({
     carsMoved: z.boolean().catch(false),
@@ -72,6 +77,7 @@ export type PressureWashingDraft = z.infer<typeof pressureWashingDraftSchema>;
 
 export const createEmptyPressureWashingDraft = (): PressureWashingDraft => ({
   addOns: { gutterBrightening: false, patio: false, patioSqft: "" },
+  addressPoint: null,
   driveway: {
     carsWillBeMoved: false,
     heavyStains: "",
@@ -102,14 +108,14 @@ export const readStoredPressureWashingDraft = (): PressureWashingDraft => {
   if (typeof window === "undefined") {
     return createEmptyPressureWashingDraft();
   }
-  const stored = window.localStorage.getItem(
-    PRESSURE_WASHING_DRAFT_STORAGE_KEY
-  );
-  if (!stored) {
-    return createEmptyPressureWashingDraft();
-  }
   try {
-    return parsePressureWashingDraft(JSON.parse(stored));
+    // Storage can throw (Safari private mode, disabled storage), so guard the read too.
+    const stored = window.localStorage.getItem(
+      PRESSURE_WASHING_DRAFT_STORAGE_KEY
+    );
+    return stored
+      ? parsePressureWashingDraft(JSON.parse(stored))
+      : createEmptyPressureWashingDraft();
   } catch {
     return createEmptyPressureWashingDraft();
   }
@@ -121,10 +127,14 @@ export const writeStoredPressureWashingDraft = (
   if (typeof window === "undefined") {
     return;
   }
-  window.localStorage.setItem(
-    PRESSURE_WASHING_DRAFT_STORAGE_KEY,
-    JSON.stringify(draft)
-  );
+  try {
+    window.localStorage.setItem(
+      PRESSURE_WASHING_DRAFT_STORAGE_KEY,
+      JSON.stringify(draft)
+    );
+  } catch {
+    // Quota or privacy errors: keep the in-memory draft only.
+  }
 };
 
 const toPositiveNumber = (value: string) => {
@@ -174,6 +184,54 @@ export const includesHouse = (draft: PressureWashingDraft) =>
 export const hasPropertyRecord = (property: PropertyEstimate | null) =>
   Boolean(property && !property.fallbackUsed && property.homeSqft);
 
+/** A new address farther than this from the last one counts as a different property. */
+const ADDRESS_MOVE_METERS = 60;
+/** A drawn outline whose center is farther than this from the address belongs elsewhere. */
+const POLYGON_MAX_DISTANCE_METERS = 150;
+
+const polygonCenter = (polygon: readonly LatLng[]): LatLng => ({
+  lat: polygon.reduce((sum, point) => sum + point.lat, 0) / polygon.length,
+  lng: polygon.reduce((sum, point) => sum + point.lng, 0) / polygon.length,
+});
+
+/**
+ * Keep address-specific data tied to the current address. When the address moves to
+ * a different property, drop the old driveway outline and any house size that came
+ * from property records. Values the customer typed stay.
+ */
+export const syncPressureWashingAddress = (
+  draft: PressureWashingDraft,
+  point: LatLng | null
+): PressureWashingDraft => {
+  if (!point) {
+    return draft;
+  }
+  const { polygon } = draft.driveway;
+  const polygonIsElsewhere =
+    polygon.length > 0 &&
+    distanceMeters(polygonCenter(polygon), point) > POLYGON_MAX_DISTANCE_METERS;
+  const addressMoved =
+    draft.addressPoint !== null &&
+    distanceMeters(draft.addressPoint, point) > ADDRESS_MOVE_METERS;
+  const samePoint =
+    draft.addressPoint?.lat === point.lat &&
+    draft.addressPoint?.lng === point.lng;
+  if (samePoint && !polygonIsElsewhere) {
+    return draft;
+  }
+  const clearPrefill = addressMoved && draft.house.prefillSource === "rentcast";
+  return {
+    ...draft,
+    addressPoint: { lat: point.lat, lng: point.lng },
+    driveway: polygonIsElsewhere
+      ? { ...draft.driveway, polygon: [] }
+      : draft.driveway,
+    house: clearPrefill
+      ? { ...draft.house, homeSqft: "", prefillSource: "", stories: "" }
+      : draft.house,
+  };
+};
+
 /**
  * Prefill home size and stories from RentCast data when the fields are still empty.
  * Never overwrites what the customer typed.
@@ -192,8 +250,13 @@ export const applyPropertyPrefill = (
     changed = true;
   }
   if (!nextHouse.stories && property.stories && property.stories > 0) {
-    nextHouse.stories =
-      property.stories >= 3 ? "3+" : (String(property.stories) as "1" | "2");
+    // RentCast can report fractional stories (e.g. 1.5), so round to a valid choice.
+    const roundedStories = Math.max(1, Math.round(property.stories));
+    if (roundedStories >= 3) {
+      nextHouse.stories = "3+";
+    } else {
+      nextHouse.stories = roundedStories === 1 ? "1" : "2";
+    }
     changed = true;
   }
   if (!changed) {

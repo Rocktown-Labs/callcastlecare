@@ -61,3 +61,15 @@ export const polygonAreaSqMeters = (ring: readonly LatLng[]) => {
 
 export const polygonAreaSqft = (ring: readonly LatLng[]) =>
   polygonAreaSqMeters(ring) * SQFT_PER_SQ_METER;
+
+/** Great-circle distance in meters (haversine). */
+export const distanceMeters = (from: LatLng, to: LatLng) => {
+  const dLat = toRadians(to.lat - from.lat);
+  const dLng = toRadians(to.lng - from.lng);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(from.lat)) *
+      Math.cos(toRadians(to.lat)) *
+      Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(a)));
+};

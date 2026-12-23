@@ -1,7 +1,12 @@
 import {
+  DRIVEWAY_CUSTOM_RATE_CENTS_PER_SQFT,
   DRIVEWAY_TIER_CENTS,
   getCheckoutDepositCents,
+  GUTTER_BRIGHTENING_CENTS,
   HEAVY_STAIN_CENTS,
+  PATIO_BASE_CENTS,
+  PATIO_EXTRA_CENTS_PER_SQFT,
+  PATIO_INCLUDED_SQFT,
   TECHNOLOGY_FEE_CENTS,
 } from "@callcastlecare/api";
 import type {
@@ -24,6 +29,7 @@ import {
   hasPropertyRecord,
   includesDriveway,
   includesHouse,
+  MAX_PRESSURE_WASHING_PHOTOS,
   prepChecklistItems,
 } from "@/lib/pressure-washing/draft";
 import type { PressureWashingDraft } from "@/lib/pressure-washing/draft";
@@ -43,6 +49,8 @@ const formatCents = (cents: number) =>
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
     style: "currency",
   }).format(cents / 100);
+
+const customRateLabel = `${formatCents(DRIVEWAY_CUSTOM_RATE_CENTS_PER_SQFT)} per sq ft`;
 
 const scopeOptions = [
   {
@@ -241,10 +249,13 @@ const PhotoSection = ({
   usePressureWashingPhotoStoreVersion();
 
   const addFiles = (files: File[]) => {
+    // Apply the cap before creating object URLs so nothing leaks past it.
+    const remaining = Math.max(0, MAX_PRESSURE_WASHING_PHOTOS - photos.length);
     const added = files
       .filter((file) => file.type.startsWith("image/") || file.type === "")
+      .slice(0, remaining)
       .map((file) => addPressureWashingPhoto(file));
-    onChange([...photos, ...added].slice(0, 12));
+    onChange([...photos, ...added]);
   };
 
   return (
@@ -388,7 +399,7 @@ export const PressureWashingSummary = ({
                 ? ""
                 : ` Driveway reference: ${formatCents(
                     quote.customReferenceCents
-                  )} at $0.30 per sq ft.`}
+                  )} at ${customRateLabel}.`}
             </p>
           </>
         ) : (
@@ -518,7 +529,7 @@ export const PressureWashingConfigurator = ({
             >
               {measuredSqft.toLocaleString()} sq ft measured.{" "}
               {quote.drivewayTier === "custom"
-                ? "Over 1,000 sq ft is a custom quote at $0.30 per sq ft."
+                ? `Over 1,000 sq ft is a custom quote at ${customRateLabel}.`
                 : `${tierLabel[quote.drivewayTier]} driveway: ${formatCents(
                     DRIVEWAY_TIER_CENTS[quote.drivewayTier]
                   )}.`}
@@ -687,7 +698,7 @@ export const PressureWashingConfigurator = ({
           <Section title="Add-ons">
             <CheckRow
               checked={value.addOns.patio}
-              label="Back patio. $79 up to 300 sq ft, then $0.30 per sq ft."
+              label={`Back patio. ${formatCents(PATIO_BASE_CENTS)} up to ${PATIO_INCLUDED_SQFT} sq ft, then ${formatCents(PATIO_EXTRA_CENTS_PER_SQFT)} per sq ft.`}
               onChange={(checked) => updateAddOns({ patio: checked })}
             />
             {value.addOns.patio ? (
@@ -707,13 +718,15 @@ export const PressureWashingConfigurator = ({
               </label>
             ) : null}
             <FieldError message={errors["pw.patioSqft"]} />
-            <CheckRow
-              checked={value.addOns.gutterBrightening}
-              label="Gutter exterior brightening. $79. Outside face only."
-              onChange={(checked) =>
-                updateAddOns({ gutterBrightening: checked })
-              }
-            />
+            {showHouse ? (
+              <CheckRow
+                checked={value.addOns.gutterBrightening}
+                label={`Gutter exterior brightening. ${formatCents(GUTTER_BRIGHTENING_CENTS)}. Outside face only.`}
+                onChange={(checked) =>
+                  updateAddOns({ gutterBrightening: checked })
+                }
+              />
+            ) : null}
           </Section>
 
           <Section title="Outdoor water">

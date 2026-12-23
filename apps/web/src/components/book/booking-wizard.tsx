@@ -7,6 +7,7 @@ import {
   getScheduledWindowForSlot,
   LAUNDRY_PLAN_PRICES,
   LAWNCARE_PLAN_PRICES,
+  PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS,
   TECHNOLOGY_FEE_CENTS,
   WINDOW_WASHING_SUBSCRIPTION_PRICES,
 } from "@callcastlecare/api";
@@ -55,15 +56,12 @@ import {
   getPressureWashingConfirmationErrors,
   getPressureWashingDetailErrors,
   getPressureWashingQuote,
-  PRESSURE_WASHING_DRAFT_STORAGE_KEY,
   readStoredPressureWashingDraft,
+  syncPressureWashingAddress,
   writeStoredPressureWashingDraft,
 } from "@/lib/pressure-washing/draft";
 import type { PressureWashingDraft } from "@/lib/pressure-washing/draft";
-import {
-  countAvailablePressureWashingPhotos,
-  usePressureWashingPhotoStoreVersion,
-} from "@/lib/pressure-washing/photo-store";
+import { countAvailablePressureWashingPhotos } from "@/lib/pressure-washing/photo-store";
 import {
   bookingTimeSlots,
   fetchBookingAvailability,
@@ -325,7 +323,7 @@ const legacyStepOrder = [0, 1, 2, 3, 4, 5] as const;
 const priceFirstStepOrder = [0, 2, 3, 4, 1, 5] as const;
 
 export const getStepOrder = (
-  services: readonly string[]
+  services: readonly ServiceId[]
 ): readonly (0 | 1 | 2 | 3 | 4 | 5)[] =>
   services.includes("pressure-washing") ? priceFirstStepOrder : legacyStepOrder;
 
@@ -791,7 +789,7 @@ const getPressureWashingProduct = (
   }
   return {
     description: quote.isCustom
-      ? "Custom quote. $50 deposit today, final price confirmed from your photos."
+      ? `Custom quote. ${formatCents(PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS)} deposit today, final price confirmed from your photos.`
       : "Fixed price for the size you chose. Confirmed from your photos.",
     id: quote.planId,
     name: quote.isCustom ? `${quote.planLabel} quote deposit` : quote.planLabel,
@@ -2453,7 +2451,6 @@ const BookingWizard = (props: BookingWizardProps) => {
   const [prototypeConfirmation, setPrototypeConfirmation] = useState<{
     planLabel: string;
   } | null>(null);
-  usePressureWashingPhotoStoreVersion();
 
   useEffect(() => {
     let active = true;
@@ -2502,19 +2499,24 @@ const BookingWizard = (props: BookingWizardProps) => {
     writeStoredPressureWashingDraft(draft.pressureWashing);
   }, [draft.pressureWashing]);
 
-  // Prefill home size and stories once RentCast data arrives. Typed values win.
+  // Keep the pressure washing draft tied to the current address, then prefill
+  // home size and stories once RentCast data arrives. Typed values win.
   useEffect(() => {
     // eslint-disable-next-line react/react-compiler -- Property data arrives from several async address paths; the updater is a no-op when nothing changes.
     setDraft((current) => {
+      const point =
+        current.addressLatitude !== null && current.addressLongitude !== null
+          ? { lat: current.addressLatitude, lng: current.addressLongitude }
+          : null;
       const next = applyPropertyPrefill(
-        current.pressureWashing,
+        syncPressureWashingAddress(current.pressureWashing, point),
         current.property
       );
       return next === current.pressureWashing
         ? current
         : { ...current, pressureWashing: next };
     });
-  }, [draft.property]);
+  }, [draft.addressLatitude, draft.addressLongitude, draft.property]);
 
   useEffect(() => {
     if (
@@ -2706,7 +2708,6 @@ const BookingWizard = (props: BookingWizardProps) => {
     const nextDraft = emptyDraft(props);
     window.localStorage.removeItem(storageKey);
     window.localStorage.removeItem(trackingKey);
-    window.localStorage.removeItem(PRESSURE_WASHING_DRAFT_STORAGE_KEY);
     setPrototypeConfirmation(null);
     setDraft(nextDraft);
     setErrors({});
@@ -2994,11 +2995,7 @@ const BookingWizard = (props: BookingWizardProps) => {
   const dueTodayCents = shouldChargeFullAmountToday
     ? estimatedTotalCents
     : Math.min(depositCents, preTipTotalCents);
-  const hasRecurringProduct = draft.services.some((serviceId) =>
-    (productsByService[serviceId] as readonly ProductOption[]).some(
-      (product) => product.id === draft.products[serviceId] && product.recurring
-    )
-  );
+  const hasRecurringProduct = hasSelectedRecurringProduct(draft);
   const pressureWashingQuote = getPressureWashingDraftQuote(draft);
   const pressureWashingConfirmationErrors = Object.entries(errors).filter(
     ([key]) => key.startsWith("pw.")
@@ -4136,7 +4133,7 @@ const BookingWizard = (props: BookingWizardProps) => {
                     data-testid="pressure-washing-invoice-note"
                   >
                     {pressureWashingQuote.isCustom
-                      ? "Custom quote. You pay the $50 deposit today. We confirm the final price from your photos before we charge the balance."
+                      ? `Custom quote. You pay the ${formatCents(PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS)} deposit today. We confirm the final price from your photos before we charge the balance.`
                       : "Fixed price for the size you chose. We confirm it from your photos before we charge the balance."}{" "}
                     Prototype: confirming does not take a payment.
                   </div>

@@ -76,10 +76,24 @@ export const HEAVY_STAIN_CENTS = 5000;
 /** Mixed-size Full Castle Exterior: 15% off separate prices, rounded to whole dollars. */
 export const FULL_CASTLE_MIXED_DISCOUNT_PERCENT = 15;
 
+/** Flat Full Castle Exterior prices when both sides are the same size. */
+const SAME_SIZE_PACKAGE_CENTS = {
+  large: 59_900,
+  small: 34_900,
+  standard: 44_900,
+} as const satisfies Record<PressureWashingSizeTier, number>;
+
+/**
+ * Price for a Full Castle Exterior package. Mixed-size pairs use the 15% formula.
+ * Same-size pairs use flat package prices that are intentionally not 15% off.
+ */
 export const getMixedPackageCents = (
   drivewayTier: PressureWashingSizeTier,
   houseTier: PressureWashingSizeTier
 ) => {
+  if (drivewayTier === houseTier) {
+    return SAME_SIZE_PACKAGE_CENTS[drivewayTier];
+  }
   const drivewayDollars = DRIVEWAY_TIER_CENTS[drivewayTier] / 100;
   const houseDollars = HOUSE_TIER_CENTS[houseTier] / 100;
   // Integer math equivalent of Math.round((d + h) * 0.85) * 100 without float drift.
@@ -97,15 +111,15 @@ export const PRESSURE_WASHING_PLAN_PRICES = {
   "curb-reset-small": DRIVEWAY_TIER_CENTS.small,
   "curb-reset-standard": DRIVEWAY_TIER_CENTS.standard,
   "full-castle-exterior-custom": PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS,
-  "full-castle-exterior-large-large": 59_900,
+  "full-castle-exterior-large-large": SAME_SIZE_PACKAGE_CENTS.large,
   "full-castle-exterior-large-small": 44_900,
   "full-castle-exterior-large-standard": 51_700,
   "full-castle-exterior-small-large": 49_100,
-  "full-castle-exterior-small-small": 34_900,
+  "full-castle-exterior-small-small": SAME_SIZE_PACKAGE_CENTS.small,
   "full-castle-exterior-small-standard": 40_600,
   "full-castle-exterior-standard-large": 53_400,
   "full-castle-exterior-standard-small": 38_100,
-  "full-castle-exterior-standard-standard": 44_900,
+  "full-castle-exterior-standard-standard": SAME_SIZE_PACKAGE_CENTS.standard,
   "house-refresh-custom": PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS,
   "house-refresh-large": HOUSE_TIER_CENTS.large,
   "house-refresh-small": HOUSE_TIER_CENTS.small,
@@ -270,7 +284,11 @@ const resolveHouseTier = (
   return getHouseTier(house.homeSqft, house.stories);
 };
 
-const formatDollars = (cents: number) => `$${(cents / 100).toLocaleString()}`;
+const formatDollars = (cents: number) =>
+  `$${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+
+const MIXED_PACKAGE_MULTIPLIER =
+  (100 - FULL_CASTLE_MIXED_DISCOUNT_PERCENT) / 100;
 
 // eslint-disable-next-line complexity -- Flat pricing rules read better in one place than split across helpers.
 export const calculatePressureWashingQuote = (
@@ -306,7 +324,7 @@ export const calculatePressureWashingQuote = (
     packageMath =
       drivewayTier === houseTier
         ? `${formatDollars(drivewayCents)} + ${formatDollars(houseCents)} = ${formatDollars(separateCents)} separate. Package price ${formatDollars(planCents)}.`
-        : `(${formatDollars(drivewayCents)} + ${formatDollars(houseCents)}) x 0.85 = ${formatDollars(planCents)}, rounded to the nearest dollar.`;
+        : `(${formatDollars(drivewayCents)} + ${formatDollars(houseCents)}) x ${MIXED_PACKAGE_MULTIPLIER} = ${formatDollars(planCents)}, rounded to the nearest dollar.`;
   }
 
   const addOns: PressureWashingAddOn[] = [];
@@ -318,11 +336,11 @@ export const calculatePressureWashingQuote = (
       label: "Back patio",
       note:
         patioSqft > PATIO_INCLUDED_SQFT
-          ? `${patioSqft} sq ft. First 300 sq ft included, then $0.30 per sq ft.`
-          : "Up to 300 sq ft.",
+          ? `${patioSqft} sq ft. First ${PATIO_INCLUDED_SQFT} sq ft included, then ${formatDollars(PATIO_EXTRA_CENTS_PER_SQFT)} per sq ft.`
+          : `Up to ${PATIO_INCLUDED_SQFT} sq ft.`,
     });
   }
-  if (input.addOns.gutterBrightening) {
+  if (includesHouse && input.addOns.gutterBrightening) {
     addOns.push({
       cents: GUTTER_BRIGHTENING_CENTS,
       id: "gutter-brightening",

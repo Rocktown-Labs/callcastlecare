@@ -14,6 +14,7 @@ import {
   applyPropertyPrefill,
   createEmptyPressureWashingDraft,
   readStoredPressureWashingDraft,
+  syncPressureWashingAddress,
   writeStoredPressureWashingDraft,
 } from "@/lib/pressure-washing/draft";
 import type { PressureWashingDraft } from "@/lib/pressure-washing/draft";
@@ -72,7 +73,7 @@ export default function HeroSection({
   const [pressureWashing, setPressureWashing] = useState<PressureWashingDraft>(
     createEmptyPressureWashingDraft
   );
-  const hasLoadedPressureWashing = useRef(false);
+  const [isPressureWashingLoaded, setIsPressureWashingLoaded] = useState(false);
   const [addressPoint, setAddressPoint] = useState<{
     lat: number;
     lng: number;
@@ -129,14 +130,16 @@ export default function HeroSection({
   useEffect(() => {
     // eslint-disable-next-line react/react-compiler -- Read localStorage after hydration so server and client markup match.
     setPressureWashing(readStoredPressureWashingDraft());
-    hasLoadedPressureWashing.current = true;
+    setIsPressureWashingLoaded(true);
   }, []);
 
+  // Write only after the stored draft is in state, so the empty initial draft
+  // never overwrites it.
   useEffect(() => {
-    if (hasLoadedPressureWashing.current) {
+    if (isPressureWashingLoaded) {
       writeStoredPressureWashingDraft(pressureWashing);
     }
-  }, [pressureWashing]);
+  }, [isPressureWashingLoaded, pressureWashing]);
 
   const isPressureWashingSelected =
     selectedServices.includes("pressure-washing");
@@ -165,15 +168,18 @@ export default function HeroSection({
     setAddress(suggestion.label);
     setIsAddressValidated(true);
     setErrors((current) => ({ ...current, address: undefined }));
-    setAddressPoint(
+    const suggestionPoint =
       suggestion.latitude !== null && suggestion.longitude !== null
         ? { lat: suggestion.latitude, lng: suggestion.longitude }
-        : null
-    );
+        : null;
+    setAddressPoint(suggestionPoint);
     setProperty(suggestion.property ?? null);
     setTravel(suggestion.travel ?? null);
     setPressureWashing((current) =>
-      applyPropertyPrefill(current, suggestion.property ?? null)
+      applyPropertyPrefill(
+        syncPressureWashingAddress(current, suggestionPoint),
+        suggestion.property ?? null
+      )
     );
 
     addressLookupId.current += 1;
@@ -184,16 +190,20 @@ export default function HeroSection({
         includeProperty: true,
       });
       if (validated && lookupId === addressLookupId.current) {
-        if (validated.latitude !== null && validated.longitude !== null) {
-          setAddressPoint({
-            lat: validated.latitude,
-            lng: validated.longitude,
-          });
+        const validatedPoint =
+          validated.latitude !== null && validated.longitude !== null
+            ? { lat: validated.latitude, lng: validated.longitude }
+            : null;
+        if (validatedPoint) {
+          setAddressPoint(validatedPoint);
         }
         setProperty(validated.property ?? null);
         setTravel(validated.travel ?? null);
         setPressureWashing((current) =>
-          applyPropertyPrefill(current, validated.property ?? null)
+          applyPropertyPrefill(
+            syncPressureWashingAddress(current, validatedPoint),
+            validated.property ?? null
+          )
         );
       }
     } catch {
@@ -347,9 +357,20 @@ export default function HeroSection({
           </div>
 
           {isPressureWashingSelected ? (
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Delegated Enter guard for the inputs inside; the section itself is not a control.
             <section
               aria-label="Pressure washing details"
               className="mt-5 max-h-[70vh] overflow-y-auto rounded-2xl bg-white p-3 text-slate-950"
+              onKeyDown={(event) => {
+                // The configurator sits inside the hero form; Enter in its
+                // inputs must not submit the booking form.
+                if (
+                  event.key === "Enter" &&
+                  event.target instanceof HTMLInputElement
+                ) {
+                  event.preventDefault();
+                }
+              }}
             >
               <PressureWashingConfigurator
                 address={addressPoint}

@@ -49,8 +49,6 @@ export const removePressureWashingPhoto = (id: string) => {
 export const getPressureWashingPhotoUrl = (id: string) =>
   photos.get(id)?.url ?? null;
 
-export const hasPressureWashingPhoto = (id: string) => photos.has(id);
-
 export const countAvailablePressureWashingPhotos = (
   draftPhotos: readonly { id: string }[]
 ) => draftPhotos.filter(({ id }) => photos.has(id)).length;

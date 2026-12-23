@@ -44,6 +44,8 @@ Status: **prototype only**. Nothing in this branch charges money, writes to the 
 - At least one photo is required. Photos stay as local browser previews.
 - Cars-moved confirmation and the prep checklist are required.
 - Surfaces: concrete, asphalt or pavers. Gravel is not offered.
+- Gutter brightening only shows (and only prices) when the house is in scope. This was a prototype call; flip it in `calculatePressureWashingQuote` and the configurator if driveway-only customers should get it.
+- Changing to a different address (more than 60 m away) drops the old driveway outline and any house size that came from property records. Values the customer typed stay.
 - Customer copy never promises stain removal and uses no em dashes.
 - Combos and subscriptions are hidden when pressure washing is in the cart.
 - The server sync to `/api/v1/checkout/quote-request` is skipped for pressure washing, and the confirm button shows a prototype confirmation instead of creating a checkout session.

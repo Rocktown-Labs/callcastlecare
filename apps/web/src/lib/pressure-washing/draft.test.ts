@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isInsideAerialCoverage } from "./aerial-config";
 import {
@@ -10,6 +10,7 @@ import {
   parsePressureWashingDraft,
   PRESSURE_WASHING_DRAFT_STORAGE_KEY,
   readStoredPressureWashingDraft,
+  syncPressureWashingAddress,
   writeStoredPressureWashingDraft,
 } from "./draft";
 import type { PressureWashingDraft } from "./draft";
@@ -206,5 +207,111 @@ describe("draft persistence", () => {
     expect(readStoredPressureWashingDraft()).toEqual(
       createEmptyPressureWashingDraft()
     );
+  });
+});
+
+describe("address changes", () => {
+  const searcy = { lat: 35.2506, lng: -91.7363 };
+  // About 1.1 km north: a different property.
+  const elsewhere = { lat: 35.2606, lng: -91.7363 };
+  const outline = [
+    { lat: 35.2507, lng: -91.7364 },
+    { lat: 35.2507, lng: -91.7362 },
+    { lat: 35.2505, lng: -91.7362 },
+  ];
+
+  const prefilledDraft = (): PressureWashingDraft => ({
+    ...createEmptyPressureWashingDraft(),
+    addressPoint: searcy,
+    driveway: {
+      ...createEmptyPressureWashingDraft().driveway,
+      polygon: outline,
+    },
+    house: {
+      homeSqft: "1800",
+      prefillSource: "rentcast",
+      sidingType: "brick",
+      stories: "2",
+    },
+  });
+
+  it("keeps the outline and prefill for the same address", () => {
+    const draft = prefilledDraft();
+    expect(syncPressureWashingAddress(draft, searcy)).toBe(draft);
+  });
+
+  it("drops the old outline and records-based size for a new address", () => {
+    const next = syncPressureWashingAddress(prefilledDraft(), elsewhere);
+    expect(next.driveway.polygon).toEqual([]);
+    expect(next.house).toEqual({
+      homeSqft: "",
+      prefillSource: "",
+      sidingType: "brick",
+      stories: "",
+    });
+    expect(next.addressPoint).toEqual(elsewhere);
+  });
+
+  it("keeps values the customer typed", () => {
+    const draft = prefilledDraft();
+    const typed = {
+      ...draft,
+      house: { ...draft.house, prefillSource: "manual" as const },
+    };
+    expect(syncPressureWashingAddress(typed, elsewhere).house.homeSqft).toBe(
+      "1800"
+    );
+  });
+
+  it("drops an outline drawn far from the first address", () => {
+    const draft = {
+      ...createEmptyPressureWashingDraft(),
+      driveway: {
+        ...createEmptyPressureWashingDraft().driveway,
+        polygon: outline,
+      },
+    };
+    expect(
+      syncPressureWashingAddress(draft, elsewhere).driveway.polygon
+    ).toEqual([]);
+    expect(syncPressureWashingAddress(draft, searcy).driveway.polygon).toEqual(
+      outline
+    );
+  });
+
+  it("rounds fractional stories from property records", () => {
+    const property = {
+      fallbackUsed: false,
+      homeSqft: 1600,
+      stories: 1.5,
+    } as Parameters<typeof applyPropertyPrefill>[1];
+    expect(
+      applyPropertyPrefill(createEmptyPressureWashingDraft(), property).house
+        .stories
+    ).toBe("2");
+  });
+});
+
+describe("storage errors", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("falls back to an empty draft when storage throws", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    expect(readStoredPressureWashingDraft()).toEqual(
+      createEmptyPressureWashingDraft()
+    );
+  });
+
+  it("ignores write errors", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    expect(() =>
+      writeStoredPressureWashingDraft(createEmptyPressureWashingDraft())
+    ).not.toThrow();
   });
 });

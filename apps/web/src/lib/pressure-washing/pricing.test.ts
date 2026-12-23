@@ -207,6 +207,17 @@ describe("add-ons", () => {
     expect(quote?.subtotalCents).toBe(14_900 + 5000);
   });
 
+  it("gutter brightening is a house add-on and is ignored for driveway only", () => {
+    const quote = calculatePressureWashingQuote(
+      baseInput({
+        addOns: { gutterBrightening: true, patio: false, patioSqft: 0 },
+        driveway: { heavyStains: false, measuredSqft: 350, preset: null },
+      })
+    );
+    expect(quote?.addOnCents).toBe(0);
+    expect(quote?.subtotalCents).toBe(14_900);
+  });
+
   it("gutter brightening adds $79", () => {
     const quote = calculatePressureWashingQuote(
       baseInput({
@@ -217,5 +228,31 @@ describe("add-ons", () => {
     );
     expect(quote?.addOnCents).toBe(7900);
     expect(quote?.subtotalCents).toBe(24_900 + 7900);
+  });
+});
+
+describe("package helper", () => {
+  it.each([
+    ["small", 34_900],
+    ["standard", 44_900],
+    ["large", 59_900],
+  ] as const)("same size %s returns the flat plan price", (tier, cents) => {
+    expect(getMixedPackageCents(tier, tier)).toBe(cents);
+    expect(
+      PRESSURE_WASHING_PLAN_PRICES[`full-castle-exterior-${tier}-${tier}`]
+    ).toBe(cents);
+  });
+
+  it("shows the discount math with a pinned format", () => {
+    const quote = calculatePressureWashingQuote(
+      baseInput({
+        driveway: { heavyStains: false, measuredSqft: 300, preset: null },
+        house: { homeSqft: 1800, stories: "1" },
+        scope: "both",
+      })
+    );
+    expect(quote?.packageMath).toBe(
+      "($149 + $329) x 0.85 = $406, rounded to the nearest dollar."
+    );
   });
 });

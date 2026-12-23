@@ -18,7 +18,9 @@ const homeSearchSchema = z.object({
   heroGrid: z.enum(heroGridVariants).optional(),
 });
 
-const parseHomeSearch = (search: Record<string, unknown>) => {
+const parseHomeSearch = (
+  search: Record<string, unknown>
+): z.infer<typeof homeSearchSchema> => {
   const result = homeSearchSchema.safeParse(search);
   return result.success ? result.data : {};
 };

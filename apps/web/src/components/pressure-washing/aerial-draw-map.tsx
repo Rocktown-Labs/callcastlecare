@@ -160,7 +160,12 @@ const AerialDrawMapClient = ({
     return result;
   }, [displayTileSize, origin.x, origin.y, tileZoom, width]);
 
-  const imageryFailed = tileStats.errors > 0 && tileStats.loaded === 0;
+  // Only declare failure once every visible tile has errored. Tiles stay mounted so a
+  // transient error can recover when the view changes.
+  const imageryFailed =
+    tiles.length > 0 &&
+    tileStats.loaded === 0 &&
+    tileStats.errors >= tiles.length;
 
   const toScreen = (point: LatLng) => {
     const world = latLngToWorldPixel(point, zoom);
@@ -171,6 +176,10 @@ const AerialDrawMapClient = ({
     worldPixelToLatLng({ x: origin.x + local.x, y: origin.y + local.y }, zoom);
 
   const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    // Ignore a second finger while one drag is active (pinch on touch screens).
+    if (dragRef.current) {
+      return;
+    }
     const target = event.target as SVGElement;
     const { vertexIndex } = target.dataset;
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -219,9 +228,11 @@ const AerialDrawMapClient = ({
 
   const handlePointerUp = (event: ReactPointerEvent<SVGSVGElement>) => {
     const drag = dragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
     dragRef.current = null;
     if (
-      !drag ||
       drag.kind !== "background" ||
       drag.moved ||
       polygon.length >= MAX_VERTICES
@@ -243,46 +254,43 @@ const AerialDrawMapClient = ({
         ref={containerRef}
         style={{ height: MAP_HEIGHT }}
       >
-        {imageryFailed ? (
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-slate-100"
-            data-testid="aerial-fallback-grid"
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-slate-100"
+          data-testid={imageryFailed ? "aerial-fallback-grid" : undefined}
+          style={{
+            backgroundImage:
+              "linear-gradient(#cbd5e1 1px, transparent 1px), linear-gradient(90deg, #cbd5e1 1px, transparent 1px)",
+            backgroundSize: "24px 24px",
+          }}
+        />
+        {tiles.map((tile) => (
+          <img
+            alt=""
+            className="pointer-events-none absolute max-w-none select-none"
+            draggable={false}
+            key={tile.key}
+            onError={() =>
+              setTileStats((current) => ({
+                ...current,
+                errors: current.errors + 1,
+              }))
+            }
+            onLoad={() =>
+              setTileStats((current) => ({
+                ...current,
+                loaded: current.loaded + 1,
+              }))
+            }
+            src={tile.url}
             style={{
-              backgroundImage:
-                "linear-gradient(#cbd5e1 1px, transparent 1px), linear-gradient(90deg, #cbd5e1 1px, transparent 1px)",
-              backgroundSize: "24px 24px",
+              height: displayTileSize,
+              left: tile.left,
+              top: tile.top,
+              width: displayTileSize,
             }}
           />
-        ) : (
-          tiles.map((tile) => (
-            <img
-              alt=""
-              className="pointer-events-none absolute max-w-none select-none"
-              draggable={false}
-              key={tile.key}
-              onError={() =>
-                setTileStats((current) => ({
-                  ...current,
-                  errors: current.errors + 1,
-                }))
-              }
-              onLoad={() =>
-                setTileStats((current) => ({
-                  ...current,
-                  loaded: current.loaded + 1,
-                }))
-              }
-              src={tile.url}
-              style={{
-                height: displayTileSize,
-                left: tile.left,
-                top: tile.top,
-                width: displayTileSize,
-              }}
-            />
-          ))
-        )}
+        ))}
 
         <svg
           aria-label="Driveway drawing area. Tap to add corners. Drag a corner to adjust. Drag the map to move it."
