@@ -276,7 +276,9 @@ const ProviderApplicationSection = ({
                     <li className="flex justify-between gap-2" key={item.id}>
                       <span className="text-slate-700">{item.label}</span>
                       <span className="font-bold text-slate-500">
-                        {ownership ? equipmentOwnershipLabels[ownership] : "—"}
+                        {ownership
+                          ? equipmentOwnershipLabels[ownership]
+                          : "Not set"}
                       </span>
                     </li>
                   );
@@ -296,7 +298,7 @@ const ProviderApplicationSection = ({
                 <p className="text-xs font-bold text-slate-500">{label}</p>
                 <p className="font-black">
                   {value === null || value === undefined || value === ""
-                    ? "—"
+                    ? "Not set"
                     : `${String(value).replaceAll("_", " ")}${suffix}`}
                 </p>
               </div>
