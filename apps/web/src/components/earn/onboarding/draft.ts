@@ -1,6 +1,8 @@
 import {
   evaluateProviderReadiness,
   providerEquipmentCatalog,
+  providerLanes,
+  providerWorkerPaths,
 } from "@callcastlecare/api";
 import type {
   EquipmentOwnership,
@@ -195,6 +197,11 @@ export const initialDraft: ApplicationDraft = {
   zip: "",
 };
 
+const asObject = <T extends object>(value: unknown, fallback: T): T =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? { ...fallback, ...(value as T) }
+    : fallback;
+
 export const loadDraft = (): ApplicationDraft => {
   if (typeof window === "undefined") {
     return initialDraft;
@@ -204,11 +211,33 @@ export const loadDraft = (): ApplicationDraft => {
     if (!raw) {
       return initialDraft;
     }
-    const parsed = JSON.parse(raw) as Partial<ApplicationDraft>;
+    const parsed = JSON.parse(raw) as Partial<ApplicationDraft> | null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return initialDraft;
+    }
+    // Stored drafts can be stale or hand edited. Keep only values the wizard
+    // can index safely so a bad draft falls back instead of crashing /earn.
+    const track = providerWorkerPaths.includes(
+      parsed.track as ProviderWorkerPath
+    )
+      ? (parsed.track as ProviderWorkerPath)
+      : initialDraft.track;
+    const lanes = Array.isArray(parsed.lanes)
+      ? parsed.lanes.filter((lane): lane is ProviderLane =>
+          providerLanes.includes(lane)
+        )
+      : initialDraft.lanes;
     return {
       ...initialDraft,
       ...parsed,
-      pressure: { ...initialDraft.pressure, ...parsed.pressure },
+      equipment: asObject(parsed.equipment, initialDraft.equipment),
+      experienceYears: asObject(
+        parsed.experienceYears,
+        initialDraft.experienceYears
+      ),
+      lanes,
+      pressure: asObject(parsed.pressure, initialDraft.pressure),
+      track,
     };
   } catch {
     return initialDraft;
@@ -376,8 +405,13 @@ export const validateStep = (
     }
     if (draft.track === "contractor_1099") {
       const radius = toNumber(draft.radiusMiles);
-      if (radius === null || radius < 1 || radius > 100) {
-        errors.radiusMiles = "Pick a radius from 1 to 100 miles.";
+      if (
+        radius === null ||
+        !Number.isInteger(radius) ||
+        radius < 1 ||
+        radius > 100
+      ) {
+        errors.radiusMiles = "Pick a whole number of miles from 1 to 100.";
       }
     }
     if (!draft.towns.trim()) {
@@ -404,11 +438,18 @@ export const validateStep = (
       draft.lanes.includes("pressure-washing") &&
       draft.equipment.pressure_washer === "own"
     ) {
-      if (!toNumber(draft.pressure.psi)) {
-        errors["pressure.psi"] = "Enter the PSI rating.";
+      const psi = toNumber(draft.pressure.psi);
+      const gpm = toNumber(draft.pressure.gpm);
+      const cleaner = toNumber(draft.pressure.surfaceCleanerInches);
+      if (!psi || psi > 10_000) {
+        errors["pressure.psi"] = "Enter the PSI rating, up to 10,000.";
       }
-      if (!toNumber(draft.pressure.gpm)) {
-        errors["pressure.gpm"] = "Enter the GPM rating.";
+      if (!gpm || gpm > 20) {
+        errors["pressure.gpm"] = "Enter the GPM rating, up to 20.";
+      }
+      if (cleaner !== null && cleaner > 48) {
+        errors["pressure.surfaceCleanerInches"] =
+          "Surface cleaners top out at 48 inches.";
       }
       if (!draft.pressure.powerSource) {
         errors["pressure.powerSource"] = "Pick gas or electric.";

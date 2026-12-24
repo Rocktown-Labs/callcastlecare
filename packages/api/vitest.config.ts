@@ -1,8 +1,13 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
     environment: "node",
-    include: ["src/*.test.ts"],
+    // window-washing.test.ts is a console script with no suite (run it with bun).
+    exclude: [
+      ...configDefaults.exclude,
+      "src/__tests__/window-washing.test.ts",
+    ],
+    include: ["src/**/*.test.ts"],
   },
 });

@@ -146,6 +146,10 @@ const isProviderDocument = (value: unknown): value is ProviderDocument => {
   const record = asRecord(value);
   return (
     typeof record.id === "string" &&
+    typeof record.name === "string" &&
+    typeof record.contentType === "string" &&
+    typeof record.size === "number" &&
+    providerDocumentKinds.includes(record.kind as ProviderDocumentKind) &&
     typeof record.storagePath === "string" &&
     record.storagePath.startsWith(PROVIDER_DOCS_PREFIX)
   );

@@ -219,7 +219,12 @@ export const getPressureWashingWarnings = (
     );
   }
 
-  if (!width && surfaceCleanerOwnership !== "own") {
+  // A cleaner CastleCare supplies is listed in the provided kit instead.
+  if (
+    !width &&
+    surfaceCleanerOwnership !== "own" &&
+    surfaceCleanerOwnership !== "need_provided"
+  ) {
     warnings.push(
       "No surface cleaner listed. Driveway and patio jobs need one for even, stripe free results."
     );
@@ -374,6 +379,10 @@ export const evaluateProviderReadiness = (
     reasons.push(
       "Less than a year of experience in your lanes. A short ride along comes first."
     );
+  } else if (newLanes.length > 0) {
+    reasons.push(
+      `New to ${newLanes.map((lane) => providerLaneLabels[lane]).join(", ")}. Your first job there includes a quality check in.`
+    );
   }
 
   if (
@@ -401,6 +410,8 @@ export const evaluateProviderReadiness = (
     };
   }
 
-  reasons.push("Equipment, experience, and availability all check out.");
+  if (newLanes.length === 0) {
+    reasons.push("Equipment, experience, and availability all check out.");
+  }
   return { equipmentWarnings, providedKitItems, reasons, status: "ready_now" };
 };

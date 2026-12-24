@@ -86,7 +86,8 @@ export interface ProviderPortal {
     readiness: ProviderReadinessResult | null;
     serviceArea: Record<string, unknown>;
     submittedAt: string | null;
-    workerPath: ProviderWorkerPath;
+    /** Null for legacy rows created before the two tracks; treated as 1099. */
+    workerPath: ProviderWorkerPath | null;
   };
   screening: {
     feeCents: number;
@@ -399,7 +400,8 @@ const EquipmentCard = ({ portal }: { portal: ProviderPortal }) => {
                 const answered = ownership
                   ? equipmentOwnershipLabels[ownership]
                   : "Not answered";
-                const label = isCrew ? "Provided" : answered;
+                const crewLabel = item.required ? "Provided" : "Optional";
+                const label = isCrew ? crewLabel : answered;
                 const tone =
                   ownership === "own"
                     ? "bg-emerald-100 text-emerald-900"
@@ -413,7 +415,8 @@ const EquipmentCard = ({ portal }: { portal: ProviderPortal }) => {
                     <span
                       className={cn(
                         "shrink-0 rounded-full px-2 py-0.5 text-xs font-bold",
-                        isCrew || ownership === "need_provided"
+                        (isCrew && item.required) ||
+                          ownership === "need_provided"
                           ? "bg-sky-100 text-sky-900"
                           : tone
                       )}
@@ -479,6 +482,7 @@ const getConnectCopy = (connect: ProviderPortal["connect"]) => {
     : "You are approved. Link your bank through Stripe to get paid.";
 };
 
+// oxlint-disable-next-line complexity -- Three status cards with paid, unlocked, and upload states.
 const ProPanel = ({
   portal,
   reload,
@@ -489,6 +493,7 @@ const ProPanel = ({
   const [busy, setBusy] = useState<string | null>(null);
   const { connect, profile, screening } = portal;
   const paid = screening?.status === "paid";
+  const fee = `$${Math.round((screening?.feeCents ?? 5000) / 100)}`;
   const hasPressure = profile.lanes.some(
     (lane) => normalizeProviderLane(lane) === "pressure-washing"
   );
@@ -518,7 +523,7 @@ const ProPanel = ({
         testId="portal-screening"
       >
         <CardTitle icon={ShieldCheck}>
-          $50 Background and MVR screening
+          {fee} Background and MVR screening
         </CardTitle>
         <p className="mt-3 flex items-center gap-2 text-sm font-black">
           {paid ? (
@@ -536,7 +541,7 @@ const ProPanel = ({
         <p className="mt-2 text-sm leading-6 text-slate-600">
           {paid
             ? "Our partner runs your background check and driving record. Most results land within 1 to 3 business days."
-            : "Your profile is saved. Finish the one-time $50 screening so we can start your background and MVR check."}
+            : `Your profile is saved. Finish the one-time ${fee} screening so we can start your background and MVR check.`}
         </p>
         {paid ? null : (
           <button
@@ -546,7 +551,9 @@ const ProPanel = ({
             type="button"
           >
             <CreditCard className="size-4" />
-            {busy === "screening" ? "Opening Stripe..." : "Resume $50 Checkout"}
+            {busy === "screening"
+              ? "Opening Stripe..."
+              : `Resume ${fee} Checkout`}
           </button>
         )}
       </Card>

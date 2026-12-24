@@ -473,6 +473,7 @@ const handleProviderExpressOnboarding = async (input: {
     .insert(workers)
     .values({
       applicationFormData: {
+        screeningPaidVia: "express_onboarding_checkout",
         source: "express_onboarding_checkout",
         ...(input.plan ? { plan: input.plan } : {}),
       },

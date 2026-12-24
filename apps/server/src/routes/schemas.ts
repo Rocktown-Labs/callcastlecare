@@ -257,7 +257,10 @@ export const providerProfileRequestSchema = z.object({
   serviceRadiusMiles: z.number().int().positive().max(100).default(20),
   servicesOffered: z
     .array(
-      z.enum(["lawncare", "laundry", "window-washing", "pressure-washing"])
+      z
+        .enum(["lawncare", "laundry", "window-washing", "pressure-washing"])
+        // Store the underscore spelling dispatch matches against order types.
+        .transform((value) => value.replaceAll("-", "_"))
     )
     .min(1),
 });

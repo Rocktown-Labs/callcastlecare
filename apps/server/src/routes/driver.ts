@@ -300,6 +300,9 @@ const updateWorkerConnectState = async (
 
 const PROVIDER_SCREENING_FEE_CENTS = 5000;
 
+/** Six photos, one video, and one resume at their per-file caps, plus form JSON. */
+const MAX_APPLICATION_BODY_BYTES = 200 * 1024 * 1024;
+
 const toStoredLane = (lane: string) => lane.replaceAll("-", "_");
 
 const getAppOrigin = (c: Context<AppEnv>) => {
@@ -339,6 +342,10 @@ const readApplicationRequest = async (
     resume: null,
   };
   if (contentType.includes("multipart/form-data")) {
+    const declaredLength = Number(c.req.header("content-length") ?? 0);
+    if (declaredLength > MAX_APPLICATION_BODY_BYTES) {
+      return { error: "Upload is too large", status: 413 };
+    }
     const body = await c.req.parseBody({ all: true });
     try {
       rawApplication = JSON.parse(String(body.application ?? ""));
@@ -532,7 +539,8 @@ const submitProviderApplication = async (
       documents,
       experienceYears: application.experienceYears,
       insuranceConfirmed: application.insuranceConfirmed,
-      phoneSmsOptIn: true,
+      // SMS is not live yet and the wizard collects no texting consent.
+      phoneSmsOptIn: false,
       plan: workerPath === "contractor_1099" ? "express_screening" : null,
       screeningConsent: application.screeningConsent,
       serviceArea: application.serviceArea,
@@ -560,7 +568,6 @@ const submitProviderApplication = async (
       email,
       equipmentJson,
       firstName: application.firstName,
-      isActive: false,
       lastName: application.lastName,
       phone: application.phone,
       serviceRadiusMiles: application.serviceArea.radiusMiles,
@@ -576,6 +583,8 @@ const submitProviderApplication = async (
       !existingWorker?.providerVerificationPaidAt;
     if (needsScreeningCheckout) {
       const origin = getAppOrigin(c);
+      // A payment provider outage must not lose the application. The
+      // portal offers "Resume $50 Checkout" when no session was created.
       const session = await createStripeCheckoutSession({
         amountDueCents: PROVIDER_SCREENING_FEE_CENTS,
         cancelUrl: `${origin}/dashboard/provider?checkout=cancelled`,
@@ -590,15 +599,24 @@ const submitProviderApplication = async (
           type: "provider_express_onboarding",
         },
         successUrl: `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}&type=provider&plan=express_screening`,
+      }).catch((error: unknown) => {
+        logger.error(
+          { err: error, requestId: c.get("requestId") },
+          "provider:screening_checkout_failed"
+        );
+        return null;
       });
-      checkoutUrl = session.url;
-      providerVerificationSessionId = session.id;
+      if (session) {
+        checkoutUrl = session.url;
+        providerVerificationSessionId = session.id;
+      }
     }
 
     const [worker] = await db
       .insert(workers)
       .values({
         ...values,
+        isActive: false,
         providerVerificationSessionId,
         userId: applicantUser.id,
       })
@@ -1002,9 +1020,14 @@ export const driverRoutes = new Hono<AppEnv>()
         : {};
     // Track and uploaded documents are owned by the v3 apply and documents
     // routes. A profile save keeps them instead of silently dropping them.
+    const {
+      documents: _clientDocuments,
+      workerPath: _clientWorkerPath,
+      ...clientFormData
+    } = payload.applicationFormData ?? {};
     const applicationFormData = {
       ...existingForm,
-      ...payload.applicationFormData,
+      ...clientFormData,
       ...(existingForm.workerPath
         ? { workerPath: existingForm.workerPath }
         : {}),

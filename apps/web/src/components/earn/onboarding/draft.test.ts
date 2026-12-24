@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  draftStorageKey,
   initialDraft,
+  loadDraft,
   toApplicationFormData,
   toApplicationPayload,
   validateStep,
@@ -196,5 +198,24 @@ describe("account step", () => {
     expect(
       validateStep("account", crewDraft, mismatch, noFiles, { signedIn: true })
     ).toEqual({});
+  });
+});
+
+describe("loadDraft", () => {
+  it("drops an unknown track and unknown lanes from a stored draft", () => {
+    window.localStorage.setItem(
+      draftStorageKey,
+      JSON.stringify({ lanes: ["lawncare", "snow"], track: "bogus" })
+    );
+    const draft = loadDraft();
+    expect(draft.track).toBe(initialDraft.track);
+    expect(draft.lanes).toEqual(["lawncare"]);
+    window.localStorage.removeItem(draftStorageKey);
+  });
+
+  it("falls back to a fresh draft when storage holds a non object", () => {
+    window.localStorage.setItem(draftStorageKey, "null");
+    expect(loadDraft()).toEqual(initialDraft);
+    window.localStorage.removeItem(draftStorageKey);
   });
 });

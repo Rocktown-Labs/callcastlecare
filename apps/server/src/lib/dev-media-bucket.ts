@@ -42,13 +42,22 @@ export const createDevMediaBucket = (
           readFile(target),
           readFile(`${target}.meta.json`, "utf-8").catch(() => "{}"),
         ]);
+        let httpMetadata: { contentType?: string } = {};
+        try {
+          httpMetadata = JSON.parse(meta) as { contentType?: string };
+        } catch {
+          httpMetadata = {};
+        }
         return {
           body: new Blob([data]).stream(),
-          httpMetadata: JSON.parse(meta) as { contentType?: string },
+          httpMetadata,
           size: data.byteLength,
         };
-      } catch {
-        return null;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+          return null;
+        }
+        throw error;
       }
     },
     async put(

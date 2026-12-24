@@ -105,12 +105,14 @@ interface ApplyResponse {
 
 const readError = async (response: Response) => {
   const body = (await response.json().catch(() => null)) as {
-    error?: string;
-    message?: string;
+    error?: unknown;
+    message?: unknown;
   } | null;
-  return (
-    body?.error ?? body?.message ?? "We could not submit your application."
-  );
+  // Validation failures return a structured error object, not a string.
+  const message = body?.error ?? body?.message;
+  return typeof message === "string" && message
+    ? message
+    : "We could not submit your application.";
 };
 
 // oxlint-disable-next-line complexity -- One orchestrator for both tracks; step bodies live in steps.tsx.
@@ -170,7 +172,12 @@ export default function EarnOnboarding() {
   const clearErrors = (keys: string[]) =>
     setErrors((current) =>
       Object.fromEntries(
-        Object.entries(current).filter(([key]) => !keys.includes(key))
+        Object.entries(current).filter(
+          ([key]) =>
+            !keys.some(
+              (cleared) => key === cleared || key.startsWith(`${cleared}.`)
+            )
+        )
       )
     );
 
