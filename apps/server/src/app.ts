@@ -1,6 +1,6 @@
-import { configureAuth, getAuth } from "@callcastlecare/auth";
+import { configureAuth, getAuth, withRequestAuth } from "@callcastlecare/auth";
 import type { AuthConfig } from "@callcastlecare/auth";
-import { configureDatabase, db } from "@callcastlecare/db";
+import { configureDatabase, db, withRequestDatabase } from "@callcastlecare/db";
 import {
   env as validatedEnv,
   setRuntimeEnvSource,
@@ -108,10 +108,12 @@ app.use("/*", originGuard());
 // eslint-disable-next-line require-await
 app.use("/*", async (c, next) => {
   const incomingEnv = c.env as Record<string, unknown> | undefined;
-  const runtimeEnv =
+  const isWorkerRuntime = Boolean(
     incomingEnv && typeof incomingEnv.DATABASE_URL === "string"
-      ? (incomingEnv as Record<string, string | undefined>)
-      : process.env;
+  );
+  const runtimeEnv = isWorkerRuntime
+    ? (incomingEnv as Record<string, string | undefined>)
+    : process.env;
   const databaseUrl = runtimeEnv.DATABASE_URL;
 
   if (!databaseUrl) {
@@ -119,19 +121,45 @@ app.use("/*", async (c, next) => {
     return c.json({ error: "database_not_configured" }, 500);
   }
 
+  const applyRuntimeConfiguration = () => {
+    configureQueue(c.env.QUEUE as Queue | undefined);
+    setRuntimeEnvSource(runtimeEnv);
+  };
+
+  if (isWorkerRuntime) {
+    return await withRequestDatabase(databaseUrl, async (database) => {
+      try {
+        applyRuntimeConfiguration();
+      } catch (error) {
+        logger.error(
+          {
+            error: error instanceof Error ? error.message : String(error),
+          },
+          "runtime:configuration_failed"
+        );
+        return c.json({ error: "runtime_not_configured" }, 500);
+      }
+
+      return await withRequestAuth(
+        runtimeEnv as unknown as AuthConfig,
+        database,
+        next
+      );
+    });
+  }
+
   try {
     configureDatabase(databaseUrl);
     configureAuth(runtimeEnv as unknown as AuthConfig, db);
-    configureQueue(c.env.QUEUE as Queue | undefined);
-    setRuntimeEnvSource(runtimeEnv);
+    applyRuntimeConfiguration();
   } catch (error) {
     logger.error(
       {
         error: error instanceof Error ? error.message : String(error),
       },
-      "auth:configuration_failed"
+      "runtime:configuration_failed"
     );
-    return c.json({ error: "auth_not_configured" }, 500);
+    return c.json({ error: "runtime_not_configured" }, 500);
   }
 
   return next();

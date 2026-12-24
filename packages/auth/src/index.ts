@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { expo } from "@better-auth/expo";
 import { stripe } from "@better-auth/stripe";
 import { configureDatabase, createDb } from "@callcastlecare/db";
@@ -30,6 +32,7 @@ export interface AuthConfig {
 }
 
 let authInstance: ReturnType<typeof createAuth> | undefined;
+const requestAuth = new AsyncLocalStorage<ReturnType<typeof createAuth>>();
 
 const createStripePlugin = (config: AuthConfig) => {
   const webhookSecret =
@@ -228,6 +231,20 @@ export const configureAuth = (config: AuthConfig, database: Database): void => {
   authInstance = createAuth(config, database);
 };
 
+/**
+ * Bind a fresh auth instance to one Worker request or queue batch so its
+ * request-scoped database client is never shared with another invocation.
+ */
+export const withRequestAuth = async <T>(
+  config: AuthConfig,
+  database: Database,
+  action: () => Promise<T>
+): Promise<T> => {
+  const instance = createAuth(config, database);
+  // eslint-disable-next-line promise/prefer-await-to-callbacks -- AsyncLocalStorage.run requires a callback.
+  return await requestAuth.run(instance, action);
+};
+
 export const configureAuthFromEnv = (
   config: AuthConfig,
   databaseUrl: string
@@ -237,13 +254,14 @@ export const configureAuthFromEnv = (
 };
 
 export const getAuth = (): ReturnType<typeof createAuth> => {
-  if (!authInstance) {
+  const instance = requestAuth.getStore() ?? authInstance;
+  if (!instance) {
     throw new Error(
-      "Auth is not configured. Call configureAuth() or configureAuthFromEnv() before handling requests."
+      "Auth is not configured. Call configureAuth(), configureAuthFromEnv(), or withRequestAuth() before handling requests."
     );
   }
 
-  return authInstance;
+  return instance;
 };
 
 export const auth = new Proxy({} as ReturnType<typeof createAuth>, {
