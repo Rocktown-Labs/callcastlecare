@@ -3,6 +3,7 @@ import {
   createFileRoute,
   redirect,
   useRouteContext,
+  useRouterState,
 } from "@tanstack/react-router";
 
 import { AppShell } from "@/components/dashboard/app-shell";
@@ -12,12 +13,16 @@ const AuthLayout = () => {
   const { session } = useRouteContext({ from: "/_auth" });
   const user = session.data?.user;
   const isAdmin = Boolean(user && "role" in user && user.role === "admin");
+  const isProviderPage = useRouterState({
+    select: (state) =>
+      state.location.pathname.startsWith("/dashboard/provider"),
+  });
 
   return (
     <AppShell
       isAdmin={isAdmin}
       userEmail={user?.email ?? ""}
-      variant="customer"
+      variant={isProviderPage ? "provider" : "customer"}
     >
       <Outlet />
     </AppShell>

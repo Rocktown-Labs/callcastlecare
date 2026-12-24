@@ -205,10 +205,10 @@ const ProviderApplicationSection = ({
         <ul className="grid gap-1 text-sm text-slate-700">
           {profile.readiness.reasons.map((reason) => (
             <li className="flex gap-2" key={reason}>
-              {profile.readiness?.status === "not_yet" ? (
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-rose-600" />
-              ) : (
+              {profile.readiness?.status.startsWith("ready") ? (
                 <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime-600" />
+              ) : (
+                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
               )}
               {reason}
             </li>
@@ -240,7 +240,7 @@ const ProviderApplicationSection = ({
               </p>
               {resume ? (
                 <p className="text-xs text-slate-500">
-                  {(resume.size / 1024).toFixed(0)} KB ·{" "}
+                  {Math.max(1, Math.ceil(resume.size / 1024))} KB ·{" "}
                   {new Date(resume.uploadedAt).toLocaleDateString()}
                 </p>
               ) : null}
@@ -351,8 +351,8 @@ const formatCents = (cents: number) =>
   }).format(cents / 100);
 
 const StaffDetailRoute = () => {
-  const { session } = useRouteContext({ from: "/admin_/staff/$workerId" });
-  const { workerId } = useParams({ from: "/admin_/staff/$workerId" });
+  const { session } = useRouteContext({ from: "/admin_/staff_/$workerId" });
+  const { workerId } = useParams({ from: "/admin_/staff_/$workerId" });
   const [detail, setDetail] = useState<WorkerDetailPayload | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -673,7 +673,7 @@ const StaffDetailRoute = () => {
   );
 };
 
-export const Route = createFileRoute("/admin_/staff/$workerId")({
+export const Route = createFileRoute("/admin_/staff_/$workerId")({
   beforeLoad: async () => {
     const session = await authClient.getSession();
     if (!session.data) {

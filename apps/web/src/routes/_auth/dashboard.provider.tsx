@@ -11,7 +11,7 @@ import type {
   ProviderWorkerPath,
 } from "@callcastlecare/api";
 import { cn } from "@callcastlecare/ui/lib/utils";
-import { createFileRoute, Link, useRouteContext } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowRight,
@@ -38,7 +38,6 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { AppShell } from "@/components/dashboard/app-shell";
 import {
   availabilityDays,
   availabilityWindows,
@@ -347,7 +346,11 @@ const ReadinessCard = ({ portal }: { portal: ProviderPortal }) => {
       <ul className="mt-4 space-y-2 text-sm leading-6 text-slate-700">
         {readiness.reasons.map((reason) => (
           <li className="flex gap-2" key={reason}>
-            <CheckCircle2 className="mt-1 size-4 shrink-0 text-lime-700" />
+            {readiness.status.startsWith("ready") ? (
+              <CheckCircle2 className="mt-1 size-4 shrink-0 text-lime-700" />
+            ) : (
+              <AlertTriangle className="mt-1 size-4 shrink-0 text-amber-600" />
+            )}
             {reason}
           </li>
         ))}
@@ -676,7 +679,7 @@ const CrewPanel = ({
           <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm">
             <p className="font-bold text-slate-950">{resume.name}</p>
             <p className="text-xs text-slate-500">
-              {(resume.size / 1024).toFixed(0)} KB · uploaded{" "}
+              {Math.max(1, Math.ceil(resume.size / 1024))} KB · uploaded{" "}
               {new Date(resume.uploadedAt).toLocaleDateString()}
             </p>
           </div>
@@ -789,7 +792,6 @@ export const ProviderPortalView = ({
 };
 
 const ProviderStatusRoute = () => {
-  const { session } = useRouteContext({ from: "/_auth/dashboard" });
   const { portal, reload, status } = usePortal();
 
   let content: ReactNode;
@@ -833,11 +835,8 @@ const ProviderStatusRoute = () => {
     );
   }
 
-  return (
-    <AppShell userEmail={session.data?.user?.email ?? ""} variant="provider">
-      <main className="px-4 py-6 text-slate-950 sm:py-10">{content}</main>
-    </AppShell>
-  );
+  // The /_auth layout already renders the provider AppShell for this path.
+  return <main className="px-4 py-6 text-slate-950 sm:py-10">{content}</main>;
 };
 
 export const Route = createFileRoute("/_auth/dashboard/provider")({

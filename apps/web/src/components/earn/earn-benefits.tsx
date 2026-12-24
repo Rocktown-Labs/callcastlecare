@@ -4,28 +4,28 @@ const benefits = [
   {
     color: "text-lime-300",
     description:
-      "Work when it makes sense for you. No rigid schedules, just opportunities you can accept when the app is on.",
+      "Independent Pros claim 2-hour ZIP route blocks that fit their week. Field Crew members work a set company schedule.",
     icon: Clock,
-    title: "Be your own boss",
+    title: "Work on a schedule that fits",
   },
   {
     color: "text-sky-300",
     description:
-      "Start at 60% and scale up to 80% as a CastleCare Pro. The people doing the work should keep the most.",
+      "Independent Pros start at 60% per job and reach 80% at Elite. Field Crew seats are paid company roles that open as routes grow.",
     icon: DollarSign,
-    title: "Keep more of your money",
+    title: "Pay that grows with quality",
   },
   {
     color: "text-violet-300",
     description:
-      "For laundry, CastleCare supplies custom bags. You bring a car, a connected smartphone, and reliable service.",
+      "Pros bring a vehicle and their own gear, and CastleCare can supply missing kit. Field Crew gets the van, equipment, and training.",
     icon: Smartphone,
-    title: "Low-friction setup",
+    title: "Clear setup on either track",
   },
   {
     color: "text-amber-300",
     description:
-      "Quality metrics unlock better opportunities, higher payouts, and Pro status as the network grows.",
+      "Quality scores unlock better routes and higher tiers. New crew seats open as local revenue supports them.",
     icon: TrendingUp,
     title: "Built for growth",
   },
