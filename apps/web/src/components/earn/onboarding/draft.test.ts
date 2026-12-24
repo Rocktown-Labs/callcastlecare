@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   draftStorageKey,
+  getAge,
   initialDraft,
   loadDraft,
   toApplicationFormData,
@@ -217,5 +218,17 @@ describe("loadDraft", () => {
     window.localStorage.setItem(draftStorageKey, "null");
     expect(loadDraft()).toEqual(initialDraft);
     window.localStorage.removeItem(draftStorageKey);
+  });
+});
+
+describe("getAge", () => {
+  it("returns null for impossible calendar dates", () => {
+    expect(getAge("1990-02-31")).toBeNull();
+    expect(getAge("1990-13-01")).toBeNull();
+  });
+
+  it("counts whole years before the birthday", () => {
+    expect(getAge("2000-06-15", new Date(2026, 5, 14))).toBe(25);
+    expect(getAge("2000-06-15", new Date(2026, 5, 15))).toBe(26);
   });
 });

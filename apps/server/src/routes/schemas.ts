@@ -409,9 +409,18 @@ const providerLaneInputSchema = z
         | "pressure-washing"
   );
 
+/** True only for real calendar dates, so 1990-02-31 is rejected. */
+const isRealIsoDate = (value: string) => {
+  const date = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
+};
+
 const isoDateSchema = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/u, "Use YYYY-MM-DD");
+  .regex(/^\d{4}-\d{2}-\d{2}$/u, "Use YYYY-MM-DD")
+  .refine(isRealIsoDate, "Use a real date");
 
 const getAgeOn = (dateOfBirth: string, now: Date) => {
   const [year = 0, month = 1, day = 1] = dateOfBirth.split("-").map(Number);

@@ -76,6 +76,17 @@ describe("providerApplicationSchema", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it("rejects impossible birth dates", () => {
+    const result = providerApplicationSchema.safeParse({
+      ...baseApplication,
+      dateOfBirth: "1990-02-31",
+      screeningConsent: true,
+      vehicle: { cargoSize: "suv", make: "Ford", model: "F-150", year: "2020" },
+      workerPath: "contractor_1099",
+    });
+    expect(result.success).toBe(false);
+  });
 });
 
 describe("validateProviderDocument", () => {

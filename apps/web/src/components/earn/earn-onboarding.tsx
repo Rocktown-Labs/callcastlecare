@@ -108,11 +108,22 @@ const readError = async (response: Response) => {
     error?: unknown;
     message?: unknown;
   } | null;
-  // Validation failures return a structured error object, not a string.
   const message = body?.error ?? body?.message;
-  return typeof message === "string" && message
-    ? message
-    : "We could not submit your application.";
+  if (typeof message === "string" && message) {
+    return message;
+  }
+  // Validation failures return zod's flatten() shape: show the first issue.
+  const flat = message as {
+    fieldErrors?: Record<string, unknown>;
+    formErrors?: unknown;
+  } | null;
+  const firstIssue = [
+    ...(Array.isArray(flat?.formErrors) ? flat.formErrors : []),
+    ...Object.values(flat?.fieldErrors ?? {}).flatMap((value) =>
+      Array.isArray(value) ? value : []
+    ),
+  ].find((issue): issue is string => typeof issue === "string");
+  return firstIssue ?? "We could not submit your application.";
 };
 
 // oxlint-disable-next-line complexity -- One orchestrator for both tracks; step bodies live in steps.tsx.
@@ -132,6 +143,8 @@ export default function EarnOnboarding() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Blocks a second submit before the disabled state renders.
+  const submitInFlight = useRef(false);
 
   useEffect(() => {
     // Drafts live in localStorage, which only exists after mount (SSR safe).
@@ -229,6 +242,9 @@ export default function EarnOnboarding() {
   };
 
   const submit = async () => {
+    if (submitInFlight.current) {
+      return;
+    }
     for (const [index, step] of steps.entries()) {
       const stepErrors = validateStep(step.id, draft, secrets, files, {
         signedIn,
@@ -241,6 +257,7 @@ export default function EarnOnboarding() {
       }
     }
 
+    submitInFlight.current = true;
     setIsSubmitting(true);
     try {
       const payload = toApplicationPayload(draft, secrets, { signedIn });
@@ -276,6 +293,7 @@ export default function EarnOnboarding() {
         "Network error. Your progress is saved, try again in a moment."
       );
     } finally {
+      submitInFlight.current = false;
       setIsSubmitting(false);
     }
   };

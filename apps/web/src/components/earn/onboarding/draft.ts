@@ -273,6 +273,11 @@ export const getAge = (value: string, now = new Date()) => {
   if (!year || !month || !day) {
     return null;
   }
+  // Rejects impossible dates such as Feb 31 that Date would roll over.
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return null;
+  }
   let age = now.getFullYear() - year;
   if (
     now.getMonth() + 1 < month ||

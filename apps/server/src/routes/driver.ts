@@ -20,7 +20,10 @@ import type { Context } from "hono";
 import { isAdminUser } from "../lib/admin";
 import { requireUser, requireWorkerForUser } from "../lib/auth";
 import { sendEmail } from "../lib/integrations/email";
-import { getStripeMode } from "../lib/integrations/stripe-client";
+import {
+  getStripeClient,
+  getStripeMode,
+} from "../lib/integrations/stripe-client";
 import {
   createConnectAccount,
   createConnectAccountLink,
@@ -301,6 +304,48 @@ const updateWorkerConnectState = async (
 const PROVIDER_SCREENING_FEE_CENTS = 5000;
 
 /** Six photos, one video, and one resume at their per-file caps, plus form JSON. */
+type ScreeningSessionState =
+  | { kind: "open"; url: string }
+  | { kind: "none" }
+  | { kind: "unknown" };
+
+/**
+ * One payable $50 screening session per applicant. Reuse an open session,
+ * and never mint a second one while the stored session might still be paid.
+ */
+const getScreeningSessionState = async (
+  sessionId: string | null | undefined
+): Promise<ScreeningSessionState> => {
+  const stripe = getStripeClient();
+  if (!sessionId || !stripe) {
+    return { kind: "none" };
+  }
+  try {
+    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    if (session.status === "open" && session.url) {
+      return { kind: "open", url: session.url };
+    }
+    // Paid but the webhook has not landed yet: do not offer another charge.
+    return session.status === "expired"
+      ? { kind: "none" }
+      : { kind: "unknown" };
+  } catch (error) {
+    const isMissing =
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code?: unknown }).code === "resource_missing";
+    if (isMissing) {
+      return { kind: "none" };
+    }
+    logger.warn(
+      { err: error, sessionId },
+      "provider:screening_session_lookup_failed"
+    );
+    return { kind: "unknown" };
+  }
+};
+
 const MAX_APPLICATION_BODY_BYTES = 200 * 1024 * 1024;
 
 const toStoredLane = (lane: string) => lane.replaceAll("-", "_");
@@ -581,7 +626,16 @@ const submitProviderApplication = async (
     const needsScreeningCheckout =
       workerPath === "contractor_1099" &&
       !existingWorker?.providerVerificationPaidAt;
-    if (needsScreeningCheckout) {
+    const screeningSession = needsScreeningCheckout
+      ? await getScreeningSessionState(
+          existingWorker?.providerVerificationSessionId
+        )
+      : ({ kind: "none" } as const);
+    if (screeningSession.kind === "open") {
+      checkoutUrl = screeningSession.url;
+    }
+    // "unknown" leaves checkoutUrl null; the portal's Resume button re-checks.
+    if (needsScreeningCheckout && screeningSession.kind === "none") {
       const origin = getAppOrigin(c);
       // A payment provider outage must not lose the application. The
       // portal offers "Resume $50 Checkout" when no session was created.

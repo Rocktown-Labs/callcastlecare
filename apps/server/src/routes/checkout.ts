@@ -455,6 +455,7 @@ const handleProviderExpressOnboarding = async (input: {
   firstName: string;
   lastName: string;
   plan: string;
+  stripeCheckoutSessionId: string | null;
 }) => {
   const normalizedEmail = input.email.trim().toLowerCase();
 
@@ -465,6 +466,24 @@ const handleProviderExpressOnboarding = async (input: {
         email: normalizedEmail,
       },
       "provider:checkout_user_missing"
+    );
+    return;
+  }
+
+  // Keep the first payment as the record. A second paid session (two tabs,
+  // a stale link) is flagged for an admin refund instead of overwriting it.
+  const existingWorker = await db.query.workers.findFirst({
+    where: eq(workers.userId, user.id),
+  });
+  if (existingWorker?.providerVerificationPaidAt) {
+    logger.warn(
+      {
+        paidAt: existingWorker.providerVerificationPaidAt,
+        stripeCheckoutSessionId: input.stripeCheckoutSessionId,
+        userId: user.id,
+        workerId: existingWorker.id,
+      },
+      "provider:screening_duplicate_payment"
     );
     return;
   }
@@ -573,7 +592,8 @@ const getCheckoutSessionMode = (checkoutObject: Record<string, unknown>) =>
   getStringField(checkoutObject.mode) ?? "payment";
 
 const handleProviderCheckoutCompleted = async (
-  metadata: Record<string, unknown> | null
+  metadata: Record<string, unknown> | null,
+  stripeCheckoutSessionId: string | null
 ) => {
   if (metadata?.type !== "provider_express_onboarding") {
     return false;
@@ -586,6 +606,7 @@ const handleProviderCheckoutCompleted = async (
       firstName: getStringField(metadata.firstName) ?? "",
       lastName: getStringField(metadata.lastName) ?? "",
       plan: getStringField(metadata.plan) ?? "free",
+      stripeCheckoutSessionId,
     });
   }
   return true;
@@ -613,7 +634,12 @@ const handleCheckoutSessionCompleted = async (event: StripeWebhookEvent) => {
 
   // Provider verification is a one-time payment. Do not mark it paid from a
   // completed-but-unpaid delayed-method session.
-  if (await handleProviderCheckoutCompleted(metadata)) {
+  if (
+    await handleProviderCheckoutCompleted(
+      metadata,
+      stripeCheckoutSessionId ?? null
+    )
+  ) {
     return;
   }
 
