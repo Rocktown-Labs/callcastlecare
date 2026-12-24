@@ -1,6 +1,6 @@
-import { configureAuth } from "@callcastlecare/auth";
+import { withRequestAuth } from "@callcastlecare/auth";
 import type { AuthConfig } from "@callcastlecare/auth";
-import { configureDatabase, db } from "@callcastlecare/db";
+import { withRequestDatabase } from "@callcastlecare/db";
 import { setRuntimeEnvSource } from "@callcastlecare/env/server";
 import type { ExportedHandlerQueueHandler } from "@cloudflare/workers-types";
 
@@ -14,32 +14,6 @@ import { runOutboxDeliveryWorkflow } from "./workflows/outbox-delivery";
 import type { OutboxDeliveryPayload } from "./workflows/outbox-delivery";
 import { runTipReleaseWorkflow } from "./workflows/tip-release";
 import type { TipReleasePayload } from "./workflows/tip-release";
-
-type WorkerConfigResult = { ok: true } | { ok: false; error: string };
-
-const configureWorkerServices = (env: unknown): WorkerConfigResult => {
-  const record = env as Record<string, string | undefined>;
-  const databaseUrl = record.DATABASE_URL;
-
-  if (!databaseUrl) {
-    return { error: "DATABASE_URL is not configured", ok: false };
-  }
-
-  try {
-    configureDatabase(databaseUrl);
-    configureAuth(record as unknown as AuthConfig, db);
-    configureQueue(
-      (record as Record<string, unknown>).QUEUE as Queue | undefined
-    );
-    setRuntimeEnvSource(record);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    logger.error({ error: message }, "queue:configuration_failed");
-    return { error: message, ok: false };
-  }
-
-  return { ok: true };
-};
 
 const handleMessage = async (envelope: QueueMessageEnvelope<unknown>) => {
   switch (envelope.topic) {
@@ -67,28 +41,50 @@ export const handleQueueBatch: ExportedHandlerQueueHandler<
   AppEnv["Bindings"],
   QueueMessageEnvelope<unknown>
 > = async (batch, env) => {
-  const config = configureWorkerServices(env);
+  const record = env as unknown as Record<string, string | undefined>;
+  const databaseUrl = record.DATABASE_URL;
 
-  if (!config.ok) {
+  if (!databaseUrl) {
+    logger.error("DATABASE_URL is not configured in the runtime environment");
     batch.retryAll();
     return;
   }
 
-  await Promise.all(
-    batch.messages.map(async (message) => {
-      try {
-        await handleMessage(message.body);
-      } catch (error) {
-        logger.error(
-          {
-            error: error instanceof Error ? error.message : String(error),
-            messageId: message.id,
-            topic: message.body.topic,
-          },
-          "queue:message:failed"
-        );
-        message.retry();
-      }
-    })
-  );
+  try {
+    await withRequestDatabase(databaseUrl, async (database) => {
+      configureQueue(
+        (record as Record<string, unknown>).QUEUE as Queue | undefined
+      );
+      setRuntimeEnvSource(record);
+
+      await withRequestAuth(
+        record as unknown as AuthConfig,
+        database,
+        async () => {
+          await Promise.all(
+            batch.messages.map(async (message) => {
+              try {
+                await handleMessage(message.body);
+              } catch (error) {
+                logger.error(
+                  {
+                    error:
+                      error instanceof Error ? error.message : String(error),
+                    messageId: message.id,
+                    topic: message.body.topic,
+                  },
+                  "queue:message:failed"
+                );
+                message.retry();
+              }
+            })
+          );
+        }
+      );
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logger.error({ error: message }, "queue:configuration_failed");
+    batch.retryAll();
+  }
 };
