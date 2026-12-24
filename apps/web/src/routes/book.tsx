@@ -11,7 +11,7 @@ const siteUrl = "https://callcastlecare.com";
 const bookUrl = `${siteUrl}/book`;
 const bookTitle = "Book Home Services | CastleCare";
 const bookDescription =
-  "Reserve lawn care, laundry, and window washing in Arkansas with CastleCare.";
+  "Reserve lawn care, laundry, window washing, and pressure washing in Arkansas with CastleCare.";
 const bookImage = `${siteUrl}/callcastlecare/media/booking-og.png`;
 
 const bookingSearchSchema = z.object({
@@ -74,8 +74,9 @@ const BookPage = () => {
             Reserve the care your place needs.
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base leading-8 text-slate-600">
-            Pick lawn care, laundry, window washing, or any combination. We will
-            save your quote, confirm the details, and keep the next step clear.
+            Pick lawn care, laundry, window washing, pressure washing, or any
+            combination. We will save your quote, confirm the details, and keep
+            the next step clear.
           </p>
         </div>
 

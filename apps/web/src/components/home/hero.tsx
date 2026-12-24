@@ -169,8 +169,9 @@ export default function HeroSection() {
           </h1>
 
           <p className="max-w-2xl text-lg leading-8 text-white/65">
-            CallCastleCare brings vetted lawn care, laundry pickup, and window
-            washing into one simple home service marketplace across Arkansas.
+            CallCastleCare brings vetted lawn care, laundry pickup, window
+            washing, and pressure washing into one simple home service
+            marketplace across Arkansas.
           </p>
 
           <ServiceAvailability />
@@ -184,7 +185,10 @@ export default function HeroSection() {
 
           <div className="mt-5 flex flex-col gap-3">
             <Label className="text-white/60">Services</Label>
-            <div className="grid grid-cols-3 gap-2">
+            <div
+              className="grid grid-cols-4 gap-2"
+              data-testid="hero-service-grid"
+            >
               {serviceOptions.map(({ icon: Icon, id, name }) => {
                 const isSelected = selectedServices.includes(id);
 
@@ -196,12 +200,13 @@ export default function HeroSection() {
                         ? "border-lime-400 bg-lime-400/15 text-lime-200"
                         : "border-white/10 bg-white/[0.04] text-white/55 hover:border-white/20 hover:bg-white/[0.08]"
                     )}
+                    aria-pressed={isSelected}
                     key={id}
                     onClick={() => toggleService(id)}
                     type="button"
                   >
                     <Icon className="size-6" />
-                    <span>{name}</span>
+                    <span className="text-center leading-tight">{name}</span>
                   </button>
                 );
               })}

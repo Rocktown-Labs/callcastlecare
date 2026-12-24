@@ -34,7 +34,7 @@ const arkansasCities = [
 const bookingSteps = [
   {
     description:
-      "Pick lawn care, laundry, window washing, or a qualified bundle.",
+      "Pick lawn care, laundry, window washing, pressure washing, or a qualified bundle.",
     icon: Check,
     title: "Choose services",
   },
@@ -87,7 +87,7 @@ export default function ServicesSection() {
           )}
         </div>
 
-        <div className="grid grid-cols-1 items-stretch gap-8 md:grid-cols-3">
+        <div className="grid grid-cols-1 items-stretch gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {serviceCatalog.map((service) => {
             const Icon = service.icon;
 
@@ -189,9 +189,10 @@ export default function ServicesSection() {
             </h2>
             <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600">
               CastleCare helps Arkansas households book lawn care, laundry
-              pickup, and window washing with clear pricing, guided checkout,
-              and 2-hour appointment windows. Exact coverage is confirmed during
-              booking as provider availability opens city by city.
+              pickup, window washing, and pressure washing with clear pricing,
+              guided checkout, and 2-hour appointment windows. Exact coverage is
+              confirmed during booking as provider availability opens city by
+              city.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-2">
