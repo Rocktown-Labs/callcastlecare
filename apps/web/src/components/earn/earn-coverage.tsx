@@ -1,5 +1,4 @@
 import { Button } from "@callcastlecare/ui/components/button";
-import { Link } from "@tanstack/react-router";
 import { ArrowRight, MapPin } from "lucide-react";
 
 const arkansasCities = [
@@ -36,15 +35,15 @@ export default function EarnCoverage() {
           <p className="mt-4 text-base leading-7 text-white/60">
             CastleCare is starting in Arkansas and building toward a national
             on-demand home service network. If you can reliably provide lawn
-            care, laundry pickup, or window washing in your area, you can start
-            the onboarding path now.
+            care, laundry, window washing, or pressure washing in your area,
+            start as an Independent Pro now or join the Field Crew waitlist.
           </p>
-          <Link className="mt-7 inline-flex" to="/sign-in">
+          <a className="mt-7 inline-flex" href="#apply">
             <Button className="h-12 rounded-full bg-lime-300 px-6 font-bold text-slate-950 hover:bg-lime-200">
               Start onboarding
               <ArrowRight className="size-4" />
             </Button>
-          </Link>
+          </a>
         </div>
 
         <div className="grid content-start gap-3 sm:grid-cols-2">

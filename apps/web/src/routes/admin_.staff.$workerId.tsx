@@ -1,3 +1,16 @@
+import {
+  equipmentOwnershipLabels,
+  normalizeProviderLane,
+  providerEquipmentCatalog,
+  providerLaneLabels,
+  providerReadinessLabels,
+  providerWorkerPathLabels,
+} from "@callcastlecare/api";
+import type {
+  EquipmentOwnership,
+  ProviderReadinessResult,
+  ProviderWorkerPath,
+} from "@callcastlecare/api";
 import { Badge } from "@callcastlecare/ui/components/badge";
 import { Button } from "@callcastlecare/ui/components/button";
 import { Input } from "@callcastlecare/ui/components/input";
@@ -10,9 +23,13 @@ import {
   useRouteContext,
 } from "@tanstack/react-router";
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  Download,
+  FileText,
   MapPin,
+  Package,
   RefreshCw,
   UsersRound,
 } from "lucide-react";
@@ -46,7 +63,33 @@ interface WorkerDetail {
   userId?: string | null;
 }
 
+interface ProviderDocumentSummary {
+  id: string;
+  name: string;
+  size: number;
+  uploadedAt: string;
+}
+
+interface ProviderProfile {
+  documents: {
+    equipmentPhotos: ProviderDocumentSummary[];
+    hoseTestVideo: ProviderDocumentSummary | null;
+    resume: ProviderDocumentSummary | null;
+  };
+  equipment: {
+    ownership: Record<string, unknown>;
+    pressureWashing: Record<string, unknown>;
+  };
+  equipmentWarnings: string[];
+  experienceYears: Record<string, number>;
+  lanes: string[];
+  providedKitItems: string[];
+  readiness: ProviderReadinessResult | null;
+  workerPath: ProviderWorkerPath;
+}
+
 interface WorkerDetailPayload {
+  providerProfile?: ProviderProfile | null;
   assignedOrders: {
     id: number;
     serviceType: string;
@@ -85,6 +128,215 @@ const getFormString = (
 ) => {
   const value = form?.[key];
   return typeof value === "string" ? value : "";
+};
+
+const readinessBadgeClass: Record<string, string> = {
+  needs_training: "bg-amber-100 text-amber-900",
+  not_yet: "bg-rose-100 text-rose-800",
+  ready_now: "bg-lime-100 text-lime-800",
+  ready_with_provided_kit: "bg-sky-100 text-sky-900",
+};
+
+const documentHref = (
+  workerId: number,
+  doc: ProviderDocumentSummary,
+  download = false
+) => {
+  const url = new URL(
+    `/api/v1/driver/documents/${encodeURIComponent(doc.id)}`,
+    getServerUrl()
+  );
+  url.searchParams.set("workerId", String(workerId));
+  if (download) {
+    url.searchParams.set("download", "1");
+  }
+  return url.toString();
+};
+
+const pressureSpecLabels: [string, string, string][] = [
+  ["psi", "PSI", ""],
+  ["gpm", "GPM", ""],
+  ["powerSource", "Power", ""],
+  ["pumpType", "Pump", ""],
+  ["surfaceCleanerInches", "Surface cleaner", " in"],
+  ["gardenHoseFeet", "Garden hose", " ft"],
+  ["pressureHoseFeet", "Pressure hose", " ft"],
+  ["chemicalDelivery", "Chemical delivery", ""],
+];
+
+const ProviderApplicationSection = ({
+  profile,
+  workerId,
+}: {
+  profile: ProviderProfile;
+  workerId: number;
+}) => {
+  const isCrew = profile.workerPath === "w2_applicant";
+  const lanes = profile.lanes
+    .map(normalizeProviderLane)
+    .filter((lane) => lane !== null);
+  const { resume } = profile.documents;
+  const pressure = profile.equipment.pressureWashing;
+  const hasPressure = lanes.includes("pressure-washing") && !isCrew;
+
+  return (
+    <section
+      className="grid gap-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
+      data-testid="admin-provider-application"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="mr-2 font-black">Application</h2>
+        <Badge
+          className={
+            isCrew ? "bg-sky-100 text-sky-900" : "bg-slate-950 text-white"
+          }
+        >
+          {providerWorkerPathLabels[profile.workerPath]}
+        </Badge>
+        {profile.readiness ? (
+          <Badge className={readinessBadgeClass[profile.readiness.status]}>
+            {providerReadinessLabels[profile.readiness.status]}
+          </Badge>
+        ) : null}
+      </div>
+
+      {profile.readiness ? (
+        <ul className="grid gap-1 text-sm text-slate-700">
+          {profile.readiness.reasons.map((reason) => (
+            <li className="flex gap-2" key={reason}>
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime-600" />
+              {reason}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {profile.equipmentWarnings.length > 0 ? (
+        <div className="grid gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-xs font-black uppercase text-amber-900">
+            Pressure washing mismatch warnings
+          </p>
+          {profile.equipmentWarnings.map((warning) => (
+            <p className="flex gap-2 text-sm text-amber-900" key={warning}>
+              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+              {warning}
+            </p>
+          ))}
+        </div>
+      ) : null}
+
+      {isCrew ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div className="flex items-center gap-3">
+            <FileText className="size-5 text-slate-500" />
+            <div className="text-sm">
+              <p className="font-black">
+                {resume?.name ?? "No resume uploaded"}
+              </p>
+              {resume ? (
+                <p className="text-xs text-slate-500">
+                  {(resume.size / 1024).toFixed(0)} KB ·{" "}
+                  {new Date(resume.uploadedAt).toLocaleDateString()}
+                </p>
+              ) : null}
+            </div>
+          </div>
+          {resume ? (
+            <a
+              className="inline-flex h-9 items-center gap-2 rounded-full bg-slate-950 px-4 text-sm font-bold text-white hover:bg-slate-800"
+              data-testid="admin-download-resume"
+              href={documentHref(workerId, resume, true)}
+            >
+              <Download className="size-4" />
+              Download Resume
+            </a>
+          ) : null}
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {lanes.map((lane) => (
+            <div className="rounded-2xl bg-slate-50 p-4" key={lane}>
+              <p className="font-black">
+                {providerLaneLabels[lane]}
+                <span className="ml-2 text-xs font-bold text-slate-500">
+                  {profile.experienceYears[lane] ?? 0} yrs
+                </span>
+              </p>
+              <ul className="mt-2 grid gap-1 text-sm">
+                {providerEquipmentCatalog[lane].map((item) => {
+                  const ownership = profile.equipment.ownership[item.id] as
+                    | EquipmentOwnership
+                    | undefined;
+                  return (
+                    <li className="flex justify-between gap-2" key={item.id}>
+                      <span className="text-slate-700">{item.label}</span>
+                      <span className="font-bold text-slate-500">
+                        {ownership ? equipmentOwnershipLabels[ownership] : "—"}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {hasPressure ? (
+        <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+          {pressureSpecLabels.map(([key, label, suffix]) => {
+            const value = pressure[key];
+            return (
+              <div className="rounded-xl bg-slate-50 p-2" key={key}>
+                <p className="text-xs font-bold text-slate-500">{label}</p>
+                <p className="font-black">
+                  {value === null || value === undefined || value === ""
+                    ? "—"
+                    : `${String(value).replaceAll("_", " ")}${suffix}`}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      <div>
+        <p className="flex items-center gap-2 text-xs font-black uppercase text-slate-500">
+          <Package className="size-4" />
+          Provided-kit list
+        </p>
+        <p className="mt-1 text-sm text-slate-700">
+          {profile.providedKitItems.join(", ") || "None needed"}
+        </p>
+      </div>
+
+      {isCrew ? null : (
+        <div className="flex flex-wrap gap-2 text-sm">
+          {profile.documents.equipmentPhotos.map((photo) => (
+            <a
+              className="rounded-full border border-slate-200 px-3 py-1 font-bold text-slate-700 hover:bg-slate-50"
+              href={documentHref(workerId, photo)}
+              key={photo.id}
+              rel="noreferrer"
+              target="_blank"
+            >
+              {photo.name}
+            </a>
+          ))}
+          {profile.documents.hoseTestVideo ? (
+            <a
+              className="rounded-full border border-slate-200 px-3 py-1 font-bold text-slate-700 hover:bg-slate-50"
+              href={documentHref(workerId, profile.documents.hoseTestVideo)}
+              rel="noreferrer"
+              target="_blank"
+            >
+              Hose test video
+            </a>
+          ) : null}
+        </div>
+      )}
+    </section>
+  );
 };
 
 const formatCents = (cents: number) =>
@@ -282,6 +534,13 @@ const StaffDetailRoute = () => {
               )}
             </div>
           </section>
+
+          {detail.providerProfile ? (
+            <ProviderApplicationSection
+              profile={detail.providerProfile}
+              workerId={worker.id}
+            />
+          ) : null}
 
           <section className="grid gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">
             <div>

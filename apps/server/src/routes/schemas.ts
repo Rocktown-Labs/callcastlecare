@@ -256,7 +256,9 @@ export const providerProfileRequestSchema = z.object({
   phone: phoneSchema,
   serviceRadiusMiles: z.number().int().positive().max(100).default(20),
   servicesOffered: z
-    .array(z.enum(["lawncare", "laundry", "window-washing"]))
+    .array(
+      z.enum(["lawncare", "laundry", "window-washing", "pressure-washing"])
+    )
     .min(1),
 });
 
@@ -301,10 +303,15 @@ export const mediaAttachRequestSchema = z.object({
 });
 
 export const adminWorkerServiceSchema = z
-  .enum(["lawncare", "laundry", "window_washing", "window-washing"])
-  .transform((value) =>
-    value === "window-washing" ? "window_washing" : value
-  );
+  .enum([
+    "lawncare",
+    "laundry",
+    "window_washing",
+    "window-washing",
+    "pressure_washing",
+    "pressure-washing",
+  ])
+  .transform((value) => value.replaceAll("-", "_"));
 
 export const adminWorkerCreateRequestSchema = z.object({
   applicationFormData: z.record(z.string(), z.unknown()).optional(),
@@ -380,3 +387,177 @@ export const adminRefundRequestSchema = z.object({
   amountCents: z.number().int().positive().optional(),
   reason: z.string().trim().max(500).optional().or(z.literal("")),
 });
+
+const providerLaneInputSchema = z
+  .enum([
+    "lawncare",
+    "laundry",
+    "window-washing",
+    "window_washing",
+    "pressure-washing",
+    "pressure_washing",
+  ])
+  .transform(
+    (value) =>
+      value.replaceAll("_", "-") as
+        | "lawncare"
+        | "laundry"
+        | "window-washing"
+        | "pressure-washing"
+  );
+
+const isoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/u, "Use YYYY-MM-DD");
+
+const getAgeOn = (dateOfBirth: string, now: Date) => {
+  const [year = 0, month = 1, day = 1] = dateOfBirth.split("-").map(Number);
+  let age = now.getUTCFullYear() - year;
+  const beforeBirthday =
+    now.getUTCMonth() + 1 < month ||
+    (now.getUTCMonth() + 1 === month && now.getUTCDate() < day);
+  if (beforeBirthday) {
+    age -= 1;
+  }
+  return age;
+};
+
+export const providerAvailabilityDays = [
+  "mon",
+  "tue",
+  "wed",
+  "thu",
+  "fri",
+  "sat",
+  "sun",
+] as const;
+
+export const providerAvailabilityWindows = [
+  "morning",
+  "midday",
+  "afternoon",
+  "evening",
+] as const;
+
+/**
+ * The /earn v3 wizard payload. Shared by both tracks; track specific parts are
+ * enforced in superRefine so one schema documents the whole contract.
+ */
+export const providerApplicationSchema = z
+  .object({
+    address: z.object({
+      city: z.string().trim().min(1).max(80),
+      state: z.string().trim().min(2).max(40),
+      streetAddress: z.string().trim().min(3).max(240),
+      zip: z
+        .string()
+        .trim()
+        .regex(/^\d{5}(?:-\d{4})?$/u),
+    }),
+    availability: z
+      .array(
+        z.object({
+          day: z.enum(providerAvailabilityDays),
+          window: z.enum(providerAvailabilityWindows),
+        })
+      )
+      .min(1)
+      .max(28),
+    crew: z
+      .object({
+        canLift50: z.boolean(),
+        comfortableOutdoors: z.boolean(),
+        familiarity: z.array(z.string().trim().min(1).max(80)).max(20),
+        hasDriversLicense: z.boolean(),
+      })
+      .optional(),
+    dateOfBirth: isoDateSchema.refine(
+      (value) => getAgeOn(value, new Date()) >= 18,
+      "You must be 18 or older to apply"
+    ),
+    email: z.email(),
+    equipment: z
+      .record(z.string(), z.enum(["own", "need_provided", "can_buy"]))
+      .default({}),
+    equipmentDetails: z.record(z.string(), z.unknown()).default({}),
+    experienceYears: z
+      .record(z.string(), z.number().min(0).max(60))
+      .default({}),
+    firstName: z.string().trim().min(1).max(80),
+    insuranceConfirmed: z.boolean().default(false),
+    lanes: z.array(providerLaneInputSchema).min(1).max(4),
+    lastName: z.string().trim().min(1).max(80),
+    password: z.string().min(8).max(128).optional(),
+    phone: phoneSchema,
+    pressureWashing: z
+      .object({
+        chemicalDelivery: z
+          .enum(["downstream_injector", "sprayer", "none"])
+          .nullish(),
+        gardenHoseFeet: z.number().min(0).max(500).nullish(),
+        gpm: z.number().min(0).max(20).nullish(),
+        hasBallValve: z.boolean().nullish(),
+        hasSodiumHypochlorite: z.boolean().nullish(),
+        hasSurfactant: z.boolean().nullish(),
+        powerSource: z
+          .enum(["gas", "electric_120v", "electric_230v"])
+          .nullish(),
+        pressureHoseFeet: z.number().min(0).max(500).nullish(),
+        psi: z.number().min(0).max(10_000).nullish(),
+        pumpType: z.string().trim().max(80).nullish(),
+        surfaceCleanerInches: z.number().min(0).max(48).nullish(),
+        tips: z.array(z.string().trim().max(20)).max(10).nullish(),
+      })
+      .nullish(),
+    screeningConsent: z.boolean().default(false),
+    serviceArea: z.object({
+      radiusMiles: z.number().int().min(1).max(100).default(15),
+      towns: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+    }),
+    standardsAccepted: z.literal(true),
+    vehicle: z
+      .object({
+        cargoSize: z.enum(["trunk", "suv", "truck_bed", "van", "trailer"]),
+        make: z.string().trim().min(1).max(60),
+        model: z.string().trim().min(1).max(80),
+        year: z
+          .string()
+          .trim()
+          .regex(/^\d{4}$/u),
+      })
+      .nullish(),
+    workerPath: z.enum(["contractor_1099", "w2_applicant"]),
+  })
+  .superRefine((value, ctx) => {
+    if (value.workerPath === "contractor_1099") {
+      if (!value.vehicle) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Independent Pros need a vehicle on file",
+          path: ["vehicle"],
+        });
+      }
+      if (!value.screeningConsent) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Background and MVR consent is required",
+          path: ["screeningConsent"],
+        });
+      }
+      return;
+    }
+    if (
+      !value.crew?.hasDriversLicense ||
+      !value.crew.canLift50 ||
+      !value.crew.comfortableOutdoors
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Field Crew seats need a valid license, 50 lb lifting, and outdoor work",
+        path: ["crew"],
+      });
+    }
+  });
+
+export type ProviderApplication = z.infer<typeof providerApplicationSchema>;

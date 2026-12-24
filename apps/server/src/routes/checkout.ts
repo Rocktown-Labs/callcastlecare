@@ -85,6 +85,7 @@ import {
 } from "../lib/orders";
 import { getPrimaryOrigin } from "../lib/origin";
 import { releasePendingWorkerPayouts } from "../lib/payouts";
+import { isCrewApplicant } from "../lib/provider-onboarding";
 import {
   materializeSubscriptionPeriodOrders,
   updateServiceSubscriptionStatus,
@@ -487,10 +488,14 @@ const handleProviderExpressOnboarding = async (input: {
     })
     .onConflictDoUpdate({
       set: {
-        applicationFormData: {
-          source: "express_onboarding_checkout",
-          ...(input.plan ? { plan: input.plan } : {}),
-        },
+        // Merge so a full /earn v3 application (track, documents, readiness
+        // inputs) survives the screening payment webhook.
+        applicationFormData: sql`coalesce(${workers.applicationFormData}, '{}'::jsonb) || ${JSON.stringify(
+          {
+            screeningPaidVia: "express_onboarding_checkout",
+            ...(input.plan ? { plan: input.plan } : {}),
+          }
+        )}::jsonb`,
         providerVerificationPaidAt: new Date(),
         providerVerificationSessionId: null,
         updatedAt: new Date(),
@@ -2199,6 +2204,7 @@ export const checkoutRoutes = new Hono<AppEnv>()
 
     return c.json({ url: stripeCheckoutSession.url }, 200);
   })
+  // oxlint-disable-next-line complexity -- Pre-existing handler; this PR only adds the Field Crew guard.
   .post("/provider/resume", async (c) => {
     const userResult = requireUser(c);
     if (userResult.error) {
@@ -2216,6 +2222,12 @@ export const checkoutRoutes = new Hono<AppEnv>()
     const worker = await db.query.workers.findFirst({
       where: eq(workers.userId, userResult.user.id),
     });
+    if (worker && isCrewApplicant(worker)) {
+      return c.json(
+        { error: "Field Crew applicants never pay a screening fee." },
+        403
+      );
+    }
     if (worker?.providerVerificationPaidAt) {
       return c.json({ error: "Provider verification is already paid." }, 409);
     }
