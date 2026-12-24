@@ -202,6 +202,21 @@ const getAmountDueCents = (input: {
     ? input.totalCents
     : getCheckoutDepositCents(input.totalCents);
 
+const hasCustomPressureWashingQuote = (
+  lineItems: ReturnType<typeof computeCheckoutPreview>["lineItems"]
+) =>
+  lineItems.some((lineItem) => {
+    if (lineItem.itemKind !== "pressure_washing") {
+      return false;
+    }
+    const { pressureWashing } = lineItem.metadata;
+    return Boolean(
+      pressureWashing &&
+      typeof pressureWashing === "object" &&
+      (pressureWashing as { isCustom?: unknown }).isCustom === true
+    );
+  });
+
 const applyCatalogPriceOverrides = (
   preview: ReturnType<typeof computeCheckoutPreview>,
   catalogRows: (typeof stripeCatalogItems.$inferSelect)[],
@@ -241,12 +256,16 @@ const applyCatalogPriceOverrides = (
   });
 
   const depositCents = getCheckoutDepositCents(totalCents);
+  const hasCustomQuote =
+    preview.hasCustomQuote === true ||
+    hasCustomPressureWashingQuote(preview.lineItems);
   return {
     ...preview,
     depositCents,
+    hasCustomQuote,
     lineItems,
     remainingBalanceCents: totalCents - depositCents,
-    requiresFullPayment: requiresUpfrontPayFull(totalCents),
+    requiresFullPayment: !hasCustomQuote && requiresUpfrontPayFull(totalCents),
     subtotalCents,
     totalCents,
   };
@@ -1550,6 +1569,7 @@ const reserveCheckoutSession = (input: {
   preview: ReturnType<typeof computeCheckoutPreview>;
   requestId: string;
   scheduledSlots: ScheduledCheckoutSlot[];
+  trackingId?: string;
   travel: NonNullable<ReturnType<typeof getTrustedTravelEstimate>>;
 }) =>
   db.transaction(async (tx) => {
@@ -1608,6 +1628,7 @@ const reserveCheckoutSession = (input: {
           contact: input.contact,
           paymentOption: input.paymentOption,
           planIds: input.planIds,
+          quoteTrackingId: input.trackingId ?? null,
           requestId: input.requestId,
           travelDistanceMiles: input.travel.distanceMiles,
           travelFeeCents: input.travel.feeCents,
@@ -1780,6 +1801,7 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
       preview: pricing.preview,
       requestId: c.get("requestId"),
       scheduledSlots: pricing.scheduledSlots,
+      trackingId: parsed.data.trackingId,
       travel,
     });
   } catch (error) {

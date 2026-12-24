@@ -407,6 +407,19 @@ export const finalizeCheckoutPayment = async (input: {
     paymentOption === "pay_full"
       ? 0
       : Math.max(0, sessionTotalCents - sessionDepositCents);
+  const quoteTrackingId =
+    typeof sessionMetadata.quoteTrackingId === "string" &&
+    sessionMetadata.quoteTrackingId.trim().length > 0
+      ? sessionMetadata.quoteTrackingId.trim()
+      : null;
+  // Only media uploaded under this checkout's quote tracking id, or uploaded
+  // by the authenticated customer who owns the checkout, may be attached.
+  const sessionCustomer = await db.query.customers.findFirst({
+    columns: { userId: true },
+    where: eq(customers.id, existingSession.customerId),
+  });
+  const uploaderUserId =
+    typeof sessionCustomer?.userId === "string" ? sessionCustomer.userId : null;
 
   const { createdOrderIds, dispatchOrderIds, hasPaidHomePreorder } =
     await db.transaction(async (tx) => {
@@ -504,6 +517,123 @@ export const finalizeCheckoutPayment = async (input: {
               occurrence,
               component.spacingDays
             );
+            const pressureWashingDetails =
+              metadata.pressureWashing &&
+              typeof metadata.pressureWashing === "object"
+                ? (metadata.pressureWashing as Record<string, unknown>)
+                : null;
+            let validatedIntakeMediaIds: number[] = [];
+            let serviceDetailsForOrder =
+              metadata.pressureWashing ?? metadata.serviceDetails ?? null;
+            if (pressureWashingDetails) {
+              const photoMediaIds = Array.isArray(
+                pressureWashingDetails.photoMediaIds
+              )
+                ? pressureWashingDetails.photoMediaIds.filter(
+                    (id): id is number =>
+                      typeof id === "number" && Number.isInteger(id) && id > 0
+                  )
+                : [];
+              const photoPaths = Array.isArray(
+                pressureWashingDetails.photoPaths
+              )
+                ? pressureWashingDetails.photoPaths.filter(
+                    (path): path is string =>
+                      typeof path === "string" && path.length > 0
+                  )
+                : [];
+              const photoFilters = [
+                ...(photoMediaIds.length > 0
+                  ? [inArray(mediaAssets.id, photoMediaIds)]
+                  : []),
+                ...(photoPaths.length > 0
+                  ? [inArray(mediaAssets.storagePath, photoPaths)]
+                  : []),
+              ];
+              const sanitizedDetails: Record<string, unknown> = {
+                ...pressureWashingDetails,
+                photoMediaIds: [] as number[],
+                photoPaths: [] as string[],
+              };
+              if (photoFilters.length > 0) {
+                const intakeAssets = await tx
+                  .select({
+                    id: mediaAssets.id,
+                    mediaType: mediaAssets.mediaType,
+                    metadataJson: mediaAssets.metadataJson,
+                    storagePath: mediaAssets.storagePath,
+                  })
+                  .from(mediaAssets)
+                  .where(
+                    and(
+                      eq(mediaAssets.mediaType, "pressure_washing_intake"),
+                      photoFilters.length === 1
+                        ? photoFilters[0]
+                        : or(...photoFilters)
+                    )
+                  );
+                const ownedAssets = intakeAssets.filter((asset) => {
+                  if (asset.mediaType !== "pressure_washing_intake") {
+                    return false;
+                  }
+                  const assetMetadata =
+                    asset.metadataJson && typeof asset.metadataJson === "object"
+                      ? (asset.metadataJson as Record<string, unknown>)
+                      : {};
+                  const assetTrackingId =
+                    typeof assetMetadata.trackingId === "string"
+                      ? assetMetadata.trackingId
+                      : null;
+                  const assetUploaderUserId =
+                    typeof assetMetadata.uploadedByUserId === "string"
+                      ? assetMetadata.uploadedByUserId
+                      : null;
+                  if (
+                    assetUploaderUserId &&
+                    uploaderUserId &&
+                    assetUploaderUserId !== uploaderUserId
+                  ) {
+                    return false;
+                  }
+                  const matchesQuote = Boolean(
+                    quoteTrackingId &&
+                    assetTrackingId === quoteTrackingId &&
+                    asset.storagePath.startsWith(
+                      `callcastlecare-media/quote-${quoteTrackingId}/pressure_washing_intake/`
+                    )
+                  );
+                  const matchesUploader = Boolean(
+                    uploaderUserId && assetUploaderUserId === uploaderUserId
+                  );
+                  return matchesQuote || matchesUploader;
+                });
+                if (ownedAssets.length > 0) {
+                  const alreadyLinked = await tx
+                    .select({ mediaAssetId: orderMediaLinks.mediaAssetId })
+                    .from(orderMediaLinks)
+                    .where(
+                      inArray(
+                        orderMediaLinks.mediaAssetId,
+                        ownedAssets.map((asset) => asset.id)
+                      )
+                    );
+                  const linkedAssetIds = new Set(
+                    alreadyLinked.map((link) => link.mediaAssetId)
+                  );
+                  const freshAssets = ownedAssets.filter(
+                    (asset) => !linkedAssetIds.has(asset.id)
+                  );
+                  validatedIntakeMediaIds = freshAssets.map(
+                    (asset) => asset.id
+                  );
+                  sanitizedDetails.photoMediaIds = validatedIntakeMediaIds;
+                  sanitizedDetails.photoPaths = freshAssets.map(
+                    (asset) => asset.storagePath
+                  );
+                }
+              }
+              serviceDetailsForOrder = sanitizedDetails;
+            }
             const createdOrders = await tx
               .insert(orders)
               .values({
@@ -529,8 +659,7 @@ export const finalizeCheckoutPayment = async (input: {
                 remainingBalanceCents: componentOrderRemainingCents,
                 scheduledEndAt,
                 scheduledStartAt,
-                serviceDetailsJson:
-                  metadata.pressureWashing ?? metadata.serviceDetails ?? null,
+                serviceDetailsJson: serviceDetailsForOrder,
                 serviceSubscriptionId: serviceSubscription?.id ?? null,
                 serviceType: component.serviceType,
                 status: "paid",
@@ -587,57 +716,16 @@ export const finalizeCheckoutPayment = async (input: {
               );
             }
 
-            const pressureWashingDetails =
-              metadata.pressureWashing &&
-              typeof metadata.pressureWashing === "object"
-                ? (metadata.pressureWashing as Record<string, unknown>)
-                : null;
-            if (pressureWashingDetails) {
-              const photoMediaIds = Array.isArray(
-                pressureWashingDetails.photoMediaIds
-              )
-                ? pressureWashingDetails.photoMediaIds.filter(
-                    (id): id is number =>
-                      typeof id === "number" && Number.isInteger(id) && id > 0
-                  )
-                : [];
-              const photoPaths = Array.isArray(
-                pressureWashingDetails.photoPaths
-              )
-                ? pressureWashingDetails.photoPaths.filter(
-                    (path): path is string =>
-                      typeof path === "string" && path.length > 0
-                  )
-                : [];
-              const photoFilters = [
-                ...(photoMediaIds.length > 0
-                  ? [inArray(mediaAssets.id, photoMediaIds)]
-                  : []),
-                ...(photoPaths.length > 0
-                  ? [inArray(mediaAssets.storagePath, photoPaths)]
-                  : []),
-              ];
-              if (photoFilters.length > 0) {
-                const intakeAssets = await tx
-                  .select({ id: mediaAssets.id })
-                  .from(mediaAssets)
-                  .where(
-                    photoFilters.length === 1
-                      ? photoFilters[0]
-                      : or(...photoFilters)
-                  );
-                if (intakeAssets.length > 0) {
-                  await tx
-                    .insert(orderMediaLinks)
-                    .values(
-                      intakeAssets.map((asset) => ({
-                        mediaAssetId: asset.id,
-                        orderId: createdOrder.id,
-                      }))
-                    )
-                    .onConflictDoNothing();
-                }
-              }
+            if (validatedIntakeMediaIds.length > 0) {
+              await tx
+                .insert(orderMediaLinks)
+                .values(
+                  validatedIntakeMediaIds.map((mediaAssetId) => ({
+                    mediaAssetId,
+                    orderId: createdOrder.id,
+                  }))
+                )
+                .onConflictDoNothing();
             }
           }
 

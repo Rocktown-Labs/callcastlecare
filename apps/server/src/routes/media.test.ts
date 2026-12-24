@@ -5,9 +5,16 @@ import type { AppEnv } from "../types";
 import { mediaRoutes } from "./media";
 
 const mocks = vi.hoisted(() => ({
+  createBookingUploadStoragePath: vi.fn(
+    (input: { extension: string; trackingId: string }) =>
+      `callcastlecare-media/quote-${input.trackingId}/pressure_washing_intake/123.${input.extension}`
+  ),
   customerFindFirst: vi.fn(),
+  dbInsert: vi.fn(),
+  mediaValues: [] as Record<string, unknown>[],
   orderFindFirst: vi.fn(),
   put: vi.fn(),
+  quoteRequestFindFirst: vi.fn(),
   requireWorkerForUser: vi.fn(),
   serviceLegFindFirst: vi.fn(),
 }));
@@ -15,10 +22,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@callcastlecare/db", () => ({
   and: vi.fn(),
   db: {
-    insert: vi.fn(),
+    insert: mocks.dbInsert,
     query: {
       customers: { findFirst: mocks.customerFindFirst },
       orders: { findFirst: mocks.orderFindFirst },
+      quoteRequests: { findFirst: mocks.quoteRequestFindFirst },
       serviceLegs: { findFirst: mocks.serviceLegFindFirst },
     },
   },
@@ -36,6 +44,7 @@ vi.mock("@callcastlecare/db/schema/index", () => ({
     customerId: "customerId",
     id: "id",
   },
+  quoteRequests: { id: "id", status: "status", trackingId: "trackingId" },
   serviceLegs: { id: "id", orderId: "orderId", workerId: "workerId" },
   workers: { id: "id", userId: "userId" },
 }));
@@ -66,10 +75,13 @@ vi.mock("../lib/auth", () => ({
 }));
 
 vi.mock("../lib/integrations/blob", () => ({
+  createBookingUploadStoragePath: mocks.createBookingUploadStoragePath,
   createMediaStoragePath: vi.fn(),
   getMediaUploadUrl: vi.fn(),
   mediaValidation: {
     allowedContentTypes: ["image/jpeg"],
+    bookingUploadAllowedContentTypes: ["image/jpeg"],
+    bookingUploadMaxSizeBytes: 1024,
     maxUploadSizeBytes: 1024,
     pathnamePrefix: "callcastlecare-media/",
   },
@@ -107,11 +119,29 @@ const buildForm = (storagePath: string) => {
   return form;
 };
 
+const buildBookingForm = (trackingId?: string) => {
+  const form = new FormData();
+  form.set("file", new File(["image"], "driveway.jpg", { type: "image/jpeg" }));
+  if (trackingId) {
+    form.set("trackingId", trackingId);
+  }
+  return form;
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.requireWorkerForUser.mockResolvedValue(null);
   mocks.customerFindFirst.mockResolvedValue({ id: 1 });
   mocks.put.mockResolvedValue({});
+  mocks.mediaValues.length = 0;
+  mocks.dbInsert.mockImplementation(() => ({
+    values: vi.fn((values: Record<string, unknown>) => {
+      mocks.mediaValues.push(values);
+      return {
+        returning: vi.fn().mockResolvedValue([{ id: 55 }]),
+      };
+    }),
+  }));
 });
 
 describe("media client upload authorization", () => {
@@ -211,5 +241,81 @@ describe("media client upload authorization", () => {
 
     expect(response.status).toBe(400);
     expect(mocks.put).not.toHaveBeenCalled();
+  });
+});
+
+describe("media booking upload quote binding", () => {
+  it("requires an active quote request for the tracking id even when signed in", async () => {
+    mocks.quoteRequestFindFirst.mockResolvedValue(null);
+
+    const response = await app.request(
+      "/media/booking-upload",
+      {
+        body: buildBookingForm("quote-tracking-1234"),
+        headers: { "x-test-user": "user_1" },
+        method: "POST",
+      },
+      env
+    );
+
+    expect(response.status).toBe(404);
+    expect(mocks.put).not.toHaveBeenCalled();
+    expect(mocks.dbInsert).not.toHaveBeenCalled();
+  });
+
+  it("rejects uploads against an abandoned quote request", async () => {
+    mocks.quoteRequestFindFirst.mockResolvedValue({
+      id: 4,
+      status: "abandoned",
+    });
+
+    const response = await app.request(
+      "/media/booking-upload",
+      {
+        body: buildBookingForm("quote-tracking-1234"),
+        headers: { "x-test-user": "user_1" },
+        method: "POST",
+      },
+      env
+    );
+
+    expect(response.status).toBe(404);
+    expect(mocks.put).not.toHaveBeenCalled();
+  });
+
+  it("binds intake uploads to the quote tracking id and authenticated uploader", async () => {
+    mocks.quoteRequestFindFirst.mockResolvedValue({ id: 4, status: "draft" });
+
+    const response = await app.request(
+      "/media/booking-upload",
+      {
+        body: buildBookingForm("quote-tracking-1234"),
+        headers: { "x-test-user": "user_1" },
+        method: "POST",
+      },
+      env
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      mediaAssetId: 55,
+      ok: true,
+      storagePath:
+        "callcastlecare-media/quote-quote-tracking-1234/pressure_washing_intake/123.jpg",
+    });
+    expect(mocks.put).toHaveBeenCalledWith(
+      "callcastlecare-media/quote-quote-tracking-1234/pressure_washing_intake/123.jpg",
+      expect.any(File),
+      { httpMetadata: { contentType: "image/jpeg" } }
+    );
+    expect(mocks.mediaValues[0]).toMatchObject({
+      mediaType: "pressure_washing_intake",
+      metadataJson: {
+        trackingId: "quote-tracking-1234",
+        uploadedByUserId: "user_1",
+      },
+      storagePath:
+        "callcastlecare-media/quote-quote-tracking-1234/pressure_washing_intake/123.jpg",
+    });
   });
 });

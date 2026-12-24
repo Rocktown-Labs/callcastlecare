@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Banknote,
   CalendarDays,
   CreditCard,
   ExternalLink,
@@ -293,6 +294,32 @@ const RouteComponent = () => {
     await loadOrder();
   };
 
+  const markBalancePaid = async () => {
+    setIsSaving(true);
+    const response = await fetch(
+      new URL(
+        `/api/v1/admin/orders/${detail?.order.id ?? orderId}/mark-balance-paid`,
+        getServerUrl()
+      ),
+      {
+        body: JSON.stringify({ removeProvisionalStainFee }),
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }
+    );
+    setIsSaving(false);
+    const payload = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    if (!response.ok) {
+      toast.error(payload?.error ?? "Cash balance could not be marked paid");
+      return;
+    }
+    toast.success("Cash balance marked as collected");
+    await loadOrder();
+  };
+
   const saveNote = async () => {
     if (!note.trim()) {
       return;
@@ -489,6 +516,18 @@ const RouteComponent = () => {
                 <ReceiptText className="size-4" /> Send Remaining Balance
                 Invoice
               </Button>
+              {detail.order.paymentOption === "deposit_cash" &&
+              remainingBalanceCents > 0 &&
+              balanceStatus !== "paid" ? (
+                <Button
+                  className="h-11 rounded-xl bg-emerald-700 font-bold text-white hover:bg-emerald-800"
+                  disabled={isSaving}
+                  onClick={() => void markBalancePaid()}
+                  type="button"
+                >
+                  <Banknote className="size-4" /> Mark Cash Balance Collected
+                </Button>
+              ) : null}
               {detail.order.stripeBalanceInvoiceUrl ? (
                 <a
                   className="inline-flex items-center gap-2 text-sm font-black text-lime-800 underline-offset-4 hover:underline"

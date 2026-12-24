@@ -637,6 +637,9 @@ const parseStoredDraft = () => {
   }
 };
 
+const getTrackingIdPayload = (trackingId: string) =>
+  trackingId ? { trackingId } : {};
+
 const getOrCreateTrackingId = () => {
   if (typeof window === "undefined") {
     return "";
@@ -3262,6 +3265,7 @@ const BookingWizard = (props: BookingWizardProps) => {
             contact: workingDraft.contact,
             items: getCheckoutItems(workingDraft),
             paymentOption: workingDraft.paymentOption,
+            ...getTrackingIdPayload(quoteRequestTrackingId),
             tipAmountCents: checkoutTipCents,
             travelDistanceMiles: workingDraft.travel?.distanceMiles,
             travelFeeCents: workingDraft.travel?.feeCents ?? 0,

@@ -14,8 +14,14 @@ const mocks = vi.hoisted(() => ({
   dispatchOrder: vi.fn(),
   eq: vi.fn(),
   execute: vi.fn(),
+  inArray: vi.fn(),
   logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
+  mediaAssets: {},
+  or: vi.fn(),
   orderInsertReturning: vi.fn(),
+  orderInsertValues: [] as Record<string, unknown>[],
+  orderMediaInsert: vi.fn(),
+  orderMediaLinks: {},
   orders: {},
   publishOutboxEvent: vi.fn(),
   sendEmail: vi.fn(),
@@ -23,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   txInsert: vi.fn(),
   txOrdersFindMany: vi.fn(),
   txQueryCheckoutItems: vi.fn(),
+  txSelectMediaAssets: vi.fn(),
+  txSelectOrderMediaLinks: vi.fn(),
   txUpdate: vi.fn(),
 }));
 
@@ -46,6 +54,8 @@ vi.mock("@callcastlecare/db", () => ({
     transaction: mocks.dbTransaction,
   },
   eq: mocks.eq,
+  inArray: mocks.inArray,
+  or: mocks.or,
   sql: vi.fn(() => "advisory-lock"),
 }));
 
@@ -55,7 +65,9 @@ vi.mock("@callcastlecare/db/schema/index", () => ({
   checkoutSessions: mocks.checkoutSessions,
   customers: mocks.customers,
   homePreorders: {},
+  mediaAssets: mocks.mediaAssets,
   orderItems: {},
+  orderMediaLinks: mocks.orderMediaLinks,
   orderStatusHistory: {},
   orders: mocks.orders,
   serviceLegs: mocks.serviceLegs,
@@ -159,6 +171,10 @@ beforeEach(() => {
     },
   ]);
   mocks.txOrdersFindMany.mockResolvedValue([]);
+  mocks.txSelectMediaAssets.mockResolvedValue([]);
+  mocks.txSelectOrderMediaLinks.mockResolvedValue([]);
+  mocks.orderMediaInsert.mockImplementation(() => Promise.resolve());
+  mocks.orderInsertValues.length = 0;
   mocks.txUpdate.mockReturnValue({
     set: vi.fn(() => ({ where: vi.fn(() => Promise.resolve()) })),
   });
@@ -173,9 +189,13 @@ beforeEach(() => {
     ];
   });
   mocks.txInsert.mockImplementation((table: unknown) => ({
-    values: vi.fn(() => {
+    values: vi.fn((values: Record<string, unknown>) => {
       if (table === mocks.orders) {
+        mocks.orderInsertValues.push(values);
         return { returning: mocks.orderInsertReturning };
+      }
+      if (table === mocks.orderMediaLinks) {
+        return { onConflictDoNothing: () => mocks.orderMediaInsert(values) };
       }
       return Promise.resolve();
     }),
@@ -187,6 +207,14 @@ beforeEach(() => {
       checkoutItems: { findMany: mocks.txQueryCheckoutItems },
       orders: { findMany: mocks.txOrdersFindMany },
     },
+    select: vi.fn(() => ({
+      from: (table: unknown) => ({
+        where: () =>
+          table === mocks.mediaAssets
+            ? mocks.txSelectMediaAssets()
+            : mocks.txSelectOrderMediaLinks(),
+      }),
+    })),
     update: mocks.txUpdate,
   };
   mocks.dbTransaction.mockImplementation((transactionCallback) =>
@@ -292,5 +320,185 @@ describe("finalizeCheckoutPayment", () => {
 
     expect(result.createdOrderIds).toEqual([1, 2, 3, 4]);
     expect(mocks.dispatchOrder).toHaveBeenCalledTimes(4);
+  });
+
+  it("links only intake media uploaded for this checkout's quote and skips foreign or already-linked assets", async () => {
+    mocks.dbQueryCheckoutSession.mockResolvedValue({
+      ...checkoutSession,
+      metadataJson: {
+        paymentOption: "deposit_invoice",
+        quoteTrackingId: "quote-abc",
+      },
+      totalCents: 12_500,
+    });
+    mocks.dbQueryCustomer.mockResolvedValue({
+      email: "arthur@camelot.test",
+      firstName: "Arthur",
+      id: 22,
+      lastName: "Pendragon",
+      phone: "555-0100",
+      userId: "user_customer_1",
+    });
+    mocks.txQueryCheckoutItems.mockResolvedValue([
+      {
+        basePriceCents: 12_000,
+        itemKind: "pressure_washing",
+        metadataJson: {
+          pressureWashing: {
+            drivewayPreset: "one-car",
+            photoMediaIds: [101, 102, 103, 104],
+            photoPaths: [
+              "callcastlecare-media/quote-quote-abc/pressure_washing_intake/owned-a.jpg",
+              "callcastlecare-media/quote-quote-other/pressure_washing_intake/foreign-b.jpg",
+              "callcastlecare-media/quote-quote-abc/pressure_washing_intake/linked-c.jpg",
+              "callcastlecare-media/quote-quote-abc/pressure_washing_intake/wrong-type-d.jpg",
+            ],
+            scope: "driveway",
+          },
+          serviceType: "pressure_washing",
+        },
+        scheduledEndAt: new Date("2026-09-01T16:00:00.000Z"),
+        scheduledStartAt: new Date("2026-09-01T14:00:00.000Z"),
+        timingType: "asap",
+        tipAmountCents: 0,
+        totalPriceCents: 12_000,
+      },
+    ]);
+    mocks.orderInsertReturning.mockReturnValue([
+      { id: 1, serviceType: "pressure_washing" },
+    ]);
+    mocks.txSelectMediaAssets.mockResolvedValue([
+      {
+        id: 101,
+        mediaType: "pressure_washing_intake",
+        metadataJson: {
+          trackingId: "quote-abc",
+          uploadedByUserId: "user_customer_1",
+        },
+        storagePath:
+          "callcastlecare-media/quote-quote-abc/pressure_washing_intake/owned-a.jpg",
+      },
+      {
+        id: 102,
+        mediaType: "pressure_washing_intake",
+        metadataJson: {
+          trackingId: "quote-other",
+          uploadedByUserId: "user_other",
+        },
+        storagePath:
+          "callcastlecare-media/quote-quote-other/pressure_washing_intake/foreign-b.jpg",
+      },
+      {
+        id: 103,
+        mediaType: "pressure_washing_intake",
+        metadataJson: {
+          trackingId: "quote-abc",
+          uploadedByUserId: "user_customer_1",
+        },
+        storagePath:
+          "callcastlecare-media/quote-quote-abc/pressure_washing_intake/linked-c.jpg",
+      },
+      {
+        id: 104,
+        mediaType: "service_before",
+        metadataJson: {
+          trackingId: "quote-abc",
+          uploadedByUserId: "user_customer_1",
+        },
+        storagePath:
+          "callcastlecare-media/quote-quote-abc/pressure_washing_intake/wrong-type-d.jpg",
+      },
+    ]);
+    mocks.txSelectOrderMediaLinks.mockResolvedValue([{ mediaAssetId: 103 }]);
+
+    const result = await finalizeCheckoutPayment({
+      checkoutSessionId: checkoutSession.id,
+      stripePaymentIntentId: "pi_pw",
+    });
+
+    expect(result.createdOrderIds).toEqual([1]);
+    expect(mocks.orderInsertValues[0]).toMatchObject({
+      paymentOption: "deposit_invoice",
+      serviceDetailsJson: expect.objectContaining({
+        photoMediaIds: [101],
+        photoPaths: [
+          "callcastlecare-media/quote-quote-abc/pressure_washing_intake/owned-a.jpg",
+        ],
+      }),
+    });
+    expect(mocks.orderMediaInsert).toHaveBeenCalledTimes(1);
+    expect(mocks.orderMediaInsert).toHaveBeenCalledWith([
+      { mediaAssetId: 101, orderId: 1 },
+    ]);
+  });
+
+  it("rejects cross-customer intake media and clears unverified photo references", async () => {
+    mocks.dbQueryCheckoutSession.mockResolvedValue({
+      ...checkoutSession,
+      metadataJson: {
+        paymentOption: "deposit_invoice",
+        quoteTrackingId: "quote-abc",
+      },
+      totalCents: 12_500,
+    });
+    mocks.dbQueryCustomer.mockResolvedValue({
+      email: "arthur@camelot.test",
+      firstName: "Arthur",
+      id: 22,
+      lastName: "Pendragon",
+      phone: "555-0100",
+      userId: "user_customer_1",
+    });
+    mocks.txQueryCheckoutItems.mockResolvedValue([
+      {
+        basePriceCents: 12_000,
+        itemKind: "pressure_washing",
+        metadataJson: {
+          pressureWashing: {
+            drivewayPreset: "one-car",
+            photoMediaIds: [201],
+            photoPaths: [
+              "callcastlecare-media/quote-quote-abc/pressure_washing_intake/foreign.jpg",
+            ],
+            scope: "driveway",
+          },
+          serviceType: "pressure_washing",
+        },
+        scheduledEndAt: new Date("2026-09-01T16:00:00.000Z"),
+        scheduledStartAt: new Date("2026-09-01T14:00:00.000Z"),
+        timingType: "asap",
+        tipAmountCents: 0,
+        totalPriceCents: 12_000,
+      },
+    ]);
+    mocks.orderInsertReturning.mockReturnValue([
+      { id: 1, serviceType: "pressure_washing" },
+    ]);
+    mocks.txSelectMediaAssets.mockResolvedValue([
+      {
+        id: 201,
+        mediaType: "pressure_washing_intake",
+        metadataJson: {
+          trackingId: "quote-abc",
+          uploadedByUserId: "user_other",
+        },
+        storagePath:
+          "callcastlecare-media/quote-quote-abc/pressure_washing_intake/foreign.jpg",
+      },
+    ]);
+
+    const result = await finalizeCheckoutPayment({
+      checkoutSessionId: checkoutSession.id,
+      stripePaymentIntentId: "pi_pw",
+    });
+
+    expect(result.createdOrderIds).toEqual([1]);
+    expect(mocks.orderInsertValues[0]).toMatchObject({
+      serviceDetailsJson: expect.objectContaining({
+        photoMediaIds: [],
+        photoPaths: [],
+      }),
+    });
+    expect(mocks.orderMediaInsert).not.toHaveBeenCalled();
   });
 });

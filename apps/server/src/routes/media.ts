@@ -444,7 +444,7 @@ export const mediaRoutes = new Hono<AppEnv>()
         quoteRequest &&
         quoteRequest.status !== "abandoned" &&
         quoteRequest.status !== "cancelled";
-      if (!isActive && !user) {
+      if (!isActive) {
         return c.json({ error: "Active quote request not found" }, 404);
       }
     } else if (user) {
@@ -475,6 +475,7 @@ export const mediaRoutes = new Hono<AppEnv>()
           originalName: file.name,
           size: file.size,
           trackingId,
+          uploadedByUserId: user?.id ?? null,
         },
         storagePath,
       })

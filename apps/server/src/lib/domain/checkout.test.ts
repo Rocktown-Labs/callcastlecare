@@ -122,4 +122,45 @@ describe("computeCheckoutPreview", () => {
       "Tip",
     ]);
   });
+
+  it("exempts custom pressure washing quotes from pay-in-full while keeping standard $75 orders pay-in-full", () => {
+    const customPreview = computeCheckoutPreview({
+      address: "123 Main St, Little Rock, AR",
+      items: [
+        {
+          itemKind: CheckoutItemKind.PressureWashing,
+          pressureWashing: {
+            drivewaySqft: 1200,
+            scope: "driveway",
+          },
+          timingType: "asap",
+        },
+      ],
+    });
+
+    expect(customPreview.hasCustomQuote).toBe(true);
+    expect(customPreview.subtotalCents).toBe(7500);
+    expect(customPreview.totalCents).toBe(8000);
+    expect(customPreview.depositCents).toBe(7500);
+    expect(customPreview.remainingBalanceCents).toBe(500);
+    expect(customPreview.requiresFullPayment).toBe(false);
+    expect(customPreview.lineItems[0]?.metadata.pressureWashing).toMatchObject({
+      isCustom: true,
+    });
+
+    const standardPreview = computeCheckoutPreview({
+      address: "123 Main St, Little Rock, AR",
+      items: [
+        {
+          itemKind: CheckoutItemKind.Laundry,
+          planId: "royal-wash-basic",
+          timingType: "asap",
+        },
+      ],
+    });
+
+    expect(standardPreview.hasCustomQuote).toBe(false);
+    expect(standardPreview.totalCents).toBe(8000);
+    expect(standardPreview.requiresFullPayment).toBe(true);
+  });
 });

@@ -6,11 +6,12 @@
  * 256px Web Mercator tiles up to zoom 19. Verified by the aerial research
  * report (OpenBot shared `pressure-washing-aerial-research-2026-12-23.md`).
  *
- * PRODUCTION BLOCKER: this layer covers Arkansas only and has no commercial SLA.
- * Production needs a keyed fallback (ArcGIS Location Platform `arcgis/imagery`
- * via `VITE_ARCGIS_API_KEY`) for out-of-state addresses and outages. Never use
- * the unauthenticated `services.arcgisonline.com` endpoint in production.
- * See docs/pressure-washing-prototype.md.
+ * Coverage: Central Arkansas uses this Arkansas GIS layer. Out-of-state
+ * addresses currently fall back to preset selection (no draw-over) until an
+ * optional keyed layer (ArcGIS Location Platform `arcgis/imagery` via
+ * `VITE_ARCGIS_API_KEY`) is added for out-of-state addresses and outages.
+ * Never use the unauthenticated `services.arcgisonline.com` endpoint in
+ * production. See docs/pressure-washing-prototype.md.
  */
 export const AERIAL_TILE_URL_TEMPLATE =
   "https://gis.arkansas.gov/arcgis/rest/services/ImageServices/IMAGERY_9IN_2023/ImageServer/tile/{z}/{y}/{x}";

@@ -484,8 +484,13 @@ describe("BookingWizard pressure washing invoice", () => {
         };
       }[];
       paymentOption?: string;
+      trackingId?: string;
     };
     expect(body.paymentOption).toBe("deposit_invoice");
+    expect(body.trackingId).toBe(
+      window.localStorage.getItem("callcastlecare.quote-request-id.v1")
+    );
+    expect(body.trackingId).toBeTruthy();
     expect(body.items?.[0]?.itemKind).toBe("pressure_washing");
     expect(body.items?.[0]?.pressureWashing?.photoMediaIds).toEqual([42]);
     expect(body.items?.[0]?.pressureWashing?.photoPaths).toEqual([

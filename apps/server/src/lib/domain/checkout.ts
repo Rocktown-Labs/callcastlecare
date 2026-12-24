@@ -316,6 +316,7 @@ const normalizeTiming = (
 
 export interface ComputedCheckout {
   depositCents: number;
+  hasCustomQuote: boolean;
   lineItems: CheckoutPreviewLineItem[];
   remainingBalanceCents: number;
   requiresFullPayment: boolean;
@@ -325,6 +326,18 @@ export interface ComputedCheckout {
   totalCents: number;
   travelFeeCents: number;
 }
+
+const isCustomPressureWashingLineItem = (lineItem: CheckoutPreviewLineItem) => {
+  if (lineItem.itemKind !== "pressure_washing") {
+    return false;
+  }
+  const { pressureWashing } = lineItem.metadata;
+  return Boolean(
+    pressureWashing &&
+    typeof pressureWashing === "object" &&
+    (pressureWashing as { isCustom?: unknown }).isCustom === true
+  );
+};
 
 const getCheckoutLineItem = (
   item: CheckoutPreviewItemInput
@@ -368,6 +381,7 @@ export const computeCheckoutPreview = (
   input: CheckoutPreviewRequest
 ): ComputedCheckout => {
   const lineItems = input.items.map(getCheckoutLineItem);
+  const hasCustomQuote = lineItems.some(isCustomPressureWashingLineItem);
   const subtotalCents = lineItems.reduce(
     (sum, item) => sum + item.basePriceCents * item.quantity,
     0
@@ -434,9 +448,12 @@ export const computeCheckoutPreview = (
 
   return {
     depositCents,
+    hasCustomQuote,
     lineItems,
     remainingBalanceCents: totalCents - depositCents,
-    requiresFullPayment: requiresUpfrontPayFull(totalCents),
+    // Custom pressure washing quotes only collect the standard deposit today;
+    // the final price is confirmed from photos before invoicing the balance.
+    requiresFullPayment: !hasCustomQuote && requiresUpfrontPayFull(totalCents),
     subtotalCents,
     technologyFeeCents,
     tipAmountCents,

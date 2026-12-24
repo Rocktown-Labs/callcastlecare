@@ -162,6 +162,7 @@ export const checkoutConfirmRequestSchema = checkoutPreviewRequestSchema.extend(
     }),
     paymentMethodId: z.string().min(1).optional(),
     paymentOption: z.enum(["deposit_invoice", "pay_full", "deposit_cash"]),
+    trackingId: z.string().trim().min(8).max(128).optional(),
   }
 );
 
@@ -417,6 +418,11 @@ export const adminRefundRequestSchema = z.object({
 });
 
 export const adminSendBalanceInvoiceRequestSchema = z.object({
+  removeProvisionalStainFee: z.boolean().optional(),
+});
+
+export const adminMarkBalancePaidRequestSchema = z.object({
+  note: z.string().trim().max(1000).optional().or(z.literal("")),
   removeProvisionalStainFee: z.boolean().optional(),
 });
 

@@ -159,6 +159,7 @@ export interface CheckoutConfirmRequest extends CheckoutPreviewRequest {
   };
   paymentOption: "deposit_cash" | "deposit_invoice" | "pay_full";
   paymentMethodId?: string;
+  trackingId?: string;
 }
 
 export interface CheckoutConfirmResponse {

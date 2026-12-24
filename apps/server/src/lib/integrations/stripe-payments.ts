@@ -302,9 +302,172 @@ export interface CastleCareBalanceInvoice {
   id: string;
 }
 
+export type StripeBalanceInvoiceStatus =
+  | "draft"
+  | "open"
+  | "paid"
+  | "uncollectible"
+  | "void"
+  | "unknown";
+
+export interface StripeBalanceInvoiceSummary {
+  amountDueCents: number;
+  hostedInvoiceUrl: string | null;
+  id: string;
+  status: StripeBalanceInvoiceStatus;
+}
+
+interface MockBalanceInvoice extends StripeBalanceInvoiceSummary {
+  status: "draft" | "open" | "paid" | "uncollectible" | "void";
+}
+
+// Mock mode only (development/tests). Keeps enough state for the admin balance
+// invoice endpoint to inspect and reuse a previously created mock invoice.
+const mockBalanceInvoices = new Map<string, MockBalanceInvoice>();
+
+const normalizeStripeInvoiceStatus = (
+  status: string | null | undefined
+): StripeBalanceInvoiceStatus => {
+  if (
+    status === "draft" ||
+    status === "open" ||
+    status === "paid" ||
+    status === "uncollectible" ||
+    status === "void"
+  ) {
+    return status;
+  }
+  return "unknown";
+};
+
+const isStripeMissingResourceError = (error: unknown) => {
+  if (typeof error !== "object" || error === null) {
+    return false;
+  }
+  const record = error as {
+    code?: unknown;
+    raw?: { code?: unknown };
+    statusCode?: unknown;
+  };
+  return (
+    record.code === "resource_missing" ||
+    record.raw?.code === "resource_missing" ||
+    record.statusCode === 404
+  );
+};
+
+const getStripeInvoiceAmountCents = (invoice: {
+  amount_due?: number | null;
+  amount_remaining?: number | null;
+  total?: number | null;
+}) => {
+  // Prefer the unpaid amount so a partially paid invoice is reused instead of
+  // looking like its amount changed; fall back to the invoice total for a paid
+  // or zero-remaining invoice.
+  for (const value of [
+    invoice.amount_remaining,
+    invoice.amount_due,
+    invoice.total,
+  ]) {
+    if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+      return value;
+    }
+  }
+  return 0;
+};
+
+export const retrieveStripeBalanceInvoice = async (
+  invoiceId: string
+): Promise<StripeBalanceInvoiceSummary | null> => {
+  if (isStripeMockMode()) {
+    return mockBalanceInvoices.get(invoiceId) ?? null;
+  }
+
+  const stripeClient = getStripeClient();
+  if (!stripeClient) {
+    throw new Error("Stripe client is unavailable.");
+  }
+
+  try {
+    const invoice = await stripeClient.invoices.retrieve(invoiceId);
+    return {
+      amountDueCents: getStripeInvoiceAmountCents(invoice),
+      hostedInvoiceUrl: invoice.hosted_invoice_url ?? null,
+      id: invoice.id,
+      status: normalizeStripeInvoiceStatus(invoice.status),
+    };
+  } catch (error) {
+    if (isStripeMissingResourceError(error)) {
+      return null;
+    }
+    throw error;
+  }
+};
+
+export const resendStripeBalanceInvoice = async (
+  invoice: StripeBalanceInvoiceSummary
+): Promise<CastleCareBalanceInvoice> => {
+  if (isStripeMockMode()) {
+    const existing = mockBalanceInvoices.get(invoice.id);
+    if (existing) {
+      existing.status = "open";
+    }
+    return {
+      hostedInvoiceUrl: existing?.hostedInvoiceUrl ?? invoice.hostedInvoiceUrl,
+      id: invoice.id,
+    };
+  }
+
+  const stripeClient = getStripeClient();
+  if (!stripeClient) {
+    throw new Error("Stripe client is unavailable.");
+  }
+
+  let { hostedInvoiceUrl } = invoice;
+  let { status } = invoice;
+  if (status === "draft") {
+    const finalized = await stripeClient.invoices.finalizeInvoice(
+      invoice.id,
+      {},
+      getStripeRequestOptions("balance-invoice-finalize", invoice.id)
+    );
+    hostedInvoiceUrl = finalized.hosted_invoice_url ?? hostedInvoiceUrl;
+    status = normalizeStripeInvoiceStatus(finalized.status);
+  }
+  if (status === "open") {
+    // Re-sending the same open invoice never creates a new charge; do not pass
+    // an idempotency key so Stripe actually resends the hosted invoice email.
+    const sent = await stripeClient.invoices.sendInvoice(invoice.id, {});
+    return {
+      hostedInvoiceUrl: sent.hosted_invoice_url ?? hostedInvoiceUrl,
+      id: sent.id,
+    };
+  }
+  return { hostedInvoiceUrl, id: invoice.id };
+};
+
+export const voidStripeBalanceInvoice = async (
+  invoiceId: string
+): Promise<void> => {
+  if (isStripeMockMode()) {
+    const existing = mockBalanceInvoices.get(invoiceId);
+    if (existing) {
+      existing.status = "void";
+    }
+    return;
+  }
+
+  const stripeClient = getStripeClient();
+  if (!stripeClient) {
+    throw new Error("Stripe client is unavailable.");
+  }
+  await stripeClient.invoices.voidInvoice(invoiceId);
+};
+
 export const createAndSendOrderBalanceInvoice = async (input: {
   amountCents: number;
   description: string;
+  idempotencyScope?: string;
   metadata: Record<string, string>;
   orderId: number;
   stripeCustomerId: string;
@@ -318,10 +481,15 @@ export const createAndSendOrderBalanceInvoice = async (input: {
       throw new Error("Stripe is not configured for production payments.");
     }
     const random = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
-    return {
-      hostedInvoiceUrl: `https://invoice.mock.stripe.test/order-${input.orderId}/${random}`,
-      id: `in_mock_${input.orderId}_${random}`,
-    };
+    const id = `in_mock_${input.orderId}_${random}`;
+    const hostedInvoiceUrl = `https://invoice.mock.stripe.test/order-${input.orderId}/${random}`;
+    mockBalanceInvoices.set(id, {
+      amountDueCents: input.amountCents,
+      hostedInvoiceUrl,
+      id,
+      status: "open",
+    });
+    return { hostedInvoiceUrl, id };
   }
 
   const stripeClient = getStripeClient();
@@ -334,18 +502,11 @@ export const createAndSendOrderBalanceInvoice = async (input: {
     orderId: String(input.orderId),
     type: "order_remaining_balance",
   };
+  const attemptScope = input.idempotencyScope ?? "initial";
 
-  await stripeClient.invoiceItems.create(
-    {
-      amount: input.amountCents,
-      currency: "usd",
-      customer: input.stripeCustomerId,
-      description: input.description,
-      metadata,
-    },
-    getStripeRequestOptions("balance-invoice-item", String(input.orderId))
-  );
-
+  // Create the draft first with pending items excluded so a retried request
+  // can never sweep a previously created top-level invoice item onto a second
+  // invoice. Attach the invoice item explicitly to this draft instead.
   const draftInvoice = await stripeClient.invoices.create(
     {
       auto_advance: false,
@@ -354,20 +515,61 @@ export const createAndSendOrderBalanceInvoice = async (input: {
       days_until_due: 7,
       description: input.description,
       metadata,
+      pending_invoice_items_behavior: "exclude",
     },
-    getStripeRequestOptions("balance-invoice", String(input.orderId))
+    getStripeRequestOptions(
+      "balance-invoice-draft",
+      String(input.orderId),
+      attemptScope
+    )
   );
 
-  const finalizedInvoice = await stripeClient.invoices.finalizeInvoice(
-    draftInvoice.id,
-    {},
-    getStripeRequestOptions("balance-invoice-finalize", String(input.orderId))
+  await stripeClient.invoiceItems.create(
+    {
+      amount: input.amountCents,
+      currency: "usd",
+      customer: input.stripeCustomerId,
+      description: input.description,
+      invoice: draftInvoice.id,
+      metadata,
+    },
+    getStripeRequestOptions(
+      "balance-invoice-item",
+      String(input.orderId),
+      attemptScope
+    )
   );
+
+  // A replay of the idempotent create above may return the original draft
+  // snapshot after the invoice has already been finalized. Re-read the
+  // invoice so a retry never tries to finalize an open invoice.
+  const currentInvoice = await stripeClient.invoices.retrieve(draftInvoice.id);
+  const currentStatus = normalizeStripeInvoiceStatus(currentInvoice.status);
+  if (currentStatus === "paid") {
+    return {
+      hostedInvoiceUrl: currentInvoice.hosted_invoice_url ?? null,
+      id: currentInvoice.id,
+    };
+  }
+  if (currentStatus !== "draft" && currentStatus !== "open") {
+    throw new Error(
+      `Unexpected Stripe balance invoice status: ${String(currentInvoice.status)}`
+    );
+  }
+
+  const finalizedInvoice =
+    currentStatus === "draft"
+      ? await stripeClient.invoices.finalizeInvoice(
+          draftInvoice.id,
+          {},
+          getStripeRequestOptions("balance-invoice-finalize", draftInvoice.id)
+        )
+      : currentInvoice;
 
   const sentInvoice = await stripeClient.invoices.sendInvoice(
     finalizedInvoice.id,
     {},
-    getStripeRequestOptions("balance-invoice-send", String(input.orderId))
+    getStripeRequestOptions("balance-invoice-send", draftInvoice.id)
   );
 
   return {
