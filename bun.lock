@@ -156,6 +156,7 @@
       "devDependencies": {
         "@callcastlecare/config": "workspace:*",
         "typescript": "^6",
+        "vitest": "^4.1.10",
       },
     },
     "packages/auth": {

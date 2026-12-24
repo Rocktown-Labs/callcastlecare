@@ -85,6 +85,7 @@ import {
 } from "../lib/orders";
 import { getPrimaryOrigin } from "../lib/origin";
 import { releasePendingWorkerPayouts } from "../lib/payouts";
+import { isCrewApplicant } from "../lib/provider-onboarding";
 import {
   materializeSubscriptionPeriodOrders,
   updateServiceSubscriptionStatus,
@@ -454,6 +455,7 @@ const handleProviderExpressOnboarding = async (input: {
   firstName: string;
   lastName: string;
   plan: string;
+  stripeCheckoutSessionId: string | null;
 }) => {
   const normalizedEmail = input.email.trim().toLowerCase();
 
@@ -468,10 +470,29 @@ const handleProviderExpressOnboarding = async (input: {
     return;
   }
 
+  // Keep the first payment as the record. A second paid session (two tabs,
+  // a stale link) is flagged for an admin refund instead of overwriting it.
+  const existingWorker = await db.query.workers.findFirst({
+    where: eq(workers.userId, user.id),
+  });
+  if (existingWorker?.providerVerificationPaidAt) {
+    logger.warn(
+      {
+        paidAt: existingWorker.providerVerificationPaidAt,
+        stripeCheckoutSessionId: input.stripeCheckoutSessionId,
+        userId: user.id,
+        workerId: existingWorker.id,
+      },
+      "provider:screening_duplicate_payment"
+    );
+    return;
+  }
+
   const rows = await db
     .insert(workers)
     .values({
       applicationFormData: {
+        screeningPaidVia: "express_onboarding_checkout",
         source: "express_onboarding_checkout",
         ...(input.plan ? { plan: input.plan } : {}),
       },
@@ -487,10 +508,14 @@ const handleProviderExpressOnboarding = async (input: {
     })
     .onConflictDoUpdate({
       set: {
-        applicationFormData: {
-          source: "express_onboarding_checkout",
-          ...(input.plan ? { plan: input.plan } : {}),
-        },
+        // Merge so a full /earn v3 application (track, documents, readiness
+        // inputs) survives the screening payment webhook.
+        applicationFormData: sql`coalesce(${workers.applicationFormData}, '{}'::jsonb) || ${JSON.stringify(
+          {
+            screeningPaidVia: "express_onboarding_checkout",
+            ...(input.plan ? { plan: input.plan } : {}),
+          }
+        )}::jsonb`,
         providerVerificationPaidAt: new Date(),
         providerVerificationSessionId: null,
         updatedAt: new Date(),
@@ -567,7 +592,8 @@ const getCheckoutSessionMode = (checkoutObject: Record<string, unknown>) =>
   getStringField(checkoutObject.mode) ?? "payment";
 
 const handleProviderCheckoutCompleted = async (
-  metadata: Record<string, unknown> | null
+  metadata: Record<string, unknown> | null,
+  stripeCheckoutSessionId: string | null
 ) => {
   if (metadata?.type !== "provider_express_onboarding") {
     return false;
@@ -580,6 +606,7 @@ const handleProviderCheckoutCompleted = async (
       firstName: getStringField(metadata.firstName) ?? "",
       lastName: getStringField(metadata.lastName) ?? "",
       plan: getStringField(metadata.plan) ?? "free",
+      stripeCheckoutSessionId,
     });
   }
   return true;
@@ -607,7 +634,12 @@ const handleCheckoutSessionCompleted = async (event: StripeWebhookEvent) => {
 
   // Provider verification is a one-time payment. Do not mark it paid from a
   // completed-but-unpaid delayed-method session.
-  if (await handleProviderCheckoutCompleted(metadata)) {
+  if (
+    await handleProviderCheckoutCompleted(
+      metadata,
+      stripeCheckoutSessionId ?? null
+    )
+  ) {
     return;
   }
 
@@ -2199,6 +2231,7 @@ export const checkoutRoutes = new Hono<AppEnv>()
 
     return c.json({ url: stripeCheckoutSession.url }, 200);
   })
+  // oxlint-disable-next-line complexity -- Pre-existing handler; this PR only adds the Field Crew guard.
   .post("/provider/resume", async (c) => {
     const userResult = requireUser(c);
     if (userResult.error) {
@@ -2216,6 +2249,12 @@ export const checkoutRoutes = new Hono<AppEnv>()
     const worker = await db.query.workers.findFirst({
       where: eq(workers.userId, userResult.user.id),
     });
+    if (worker && isCrewApplicant(worker)) {
+      return c.json(
+        { error: "Field Crew applicants never pay a screening fee." },
+        403
+      );
+    }
     if (worker?.providerVerificationPaidAt) {
       return c.json({ error: "Provider verification is already paid." }, 409);
     }

@@ -1,3 +1,11 @@
+import {
+  providerReadinessLabels,
+  providerWorkerPathLabels,
+} from "@callcastlecare/api";
+import type {
+  ProviderReadinessStatus,
+  ProviderWorkerPath,
+} from "@callcastlecare/api";
 /* eslint-disable react-compiler/react-compiler, react/react-compiler */
 import { Badge } from "@callcastlecare/ui/components/badge";
 import { Button } from "@callcastlecare/ui/components/button";
@@ -68,6 +76,11 @@ interface WorkerRecord {
   lastName: string;
   onboardingStatus: string;
   phone: string;
+  providerProfile?: {
+    equipmentWarnings: string[];
+    readiness: { status: ProviderReadinessStatus } | null;
+    workerPath: ProviderWorkerPath;
+  } | null;
   serviceRadiusMiles: number;
   servicesOffered: string[];
   stripeAccountId?: string | null;
@@ -125,7 +138,47 @@ const serviceOptions = [
   { label: "Lawn Care", value: "lawncare" },
   { label: "Laundry", value: "laundry" },
   { label: "Window Washing", value: "window_washing" },
+  { label: "Pressure Washing", value: "pressure_washing" },
 ];
+
+const trackFilterOptions = [
+  { label: "All", value: "all" },
+  { label: providerWorkerPathLabels.contractor_1099, value: "contractor_1099" },
+  { label: providerWorkerPathLabels.w2_applicant, value: "w2_applicant" },
+] as const;
+
+const getWorkerTrack = (worker: WorkerRecord): ProviderWorkerPath =>
+  worker.providerProfile?.workerPath ?? "contractor_1099";
+
+const readinessBadgeClass: Record<ProviderReadinessStatus, string> = {
+  needs_training: "bg-amber-100 text-amber-900",
+  not_yet: "bg-rose-100 text-rose-800",
+  ready_now: "bg-lime-100 text-lime-800",
+  ready_with_provided_kit: "bg-sky-100 text-sky-900",
+};
+
+const StaffTrackCell = ({ worker }: { worker: WorkerRecord }) => {
+  const track = getWorkerTrack(worker);
+  const readiness = worker.providerProfile?.readiness?.status;
+  return (
+    <div className="grid justify-items-start gap-1">
+      <Badge
+        className={
+          track === "w2_applicant"
+            ? "bg-sky-100 text-sky-900 text-[10px]"
+            : "bg-slate-950 text-white text-[10px]"
+        }
+      >
+        {providerWorkerPathLabels[track]}
+      </Badge>
+      {readiness ? (
+        <Badge className={`${readinessBadgeClass[readiness]} text-[10px]`}>
+          {providerReadinessLabels[readiness]}
+        </Badge>
+      ) : null}
+    </div>
+  );
+};
 
 const statusOptions = ["pending", "approved", "rejected", "suspended"] as const;
 
@@ -270,6 +323,11 @@ const staffColumns = [
     header: "City / State",
     id: "location",
   }),
+  columnHelper.accessor((row) => getWorkerTrack(row), {
+    cell: ({ row }) => <StaffTrackCell worker={row.original} />,
+    header: "Track",
+    id: "track",
+  }),
   columnHelper.accessor("servicesOffered", {
     cell: ({ getValue }) => <StaffServicesCell services={getValue() ?? []} />,
     header: "Services",
@@ -304,6 +362,8 @@ const AdminStaffRoute = () => {
   const [globalFilter, setGlobalFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [serviceFilter, setServiceFilter] = useState("all");
+  const [trackFilter, setTrackFilter] = useState("all");
+  const [readinessFilter, setReadinessFilter] = useState("all");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [savingWorkerId, setSavingWorkerId] = useState<number | null>(null);
 
@@ -349,6 +409,15 @@ const AdminStaffRoute = () => {
       ) {
         return false;
       }
+      if (trackFilter !== "all" && getWorkerTrack(worker) !== trackFilter) {
+        return false;
+      }
+      if (
+        readinessFilter !== "all" &&
+        worker.providerProfile?.readiness?.status !== readinessFilter
+      ) {
+        return false;
+      }
       if (!query) {
         return true;
       }
@@ -366,7 +435,14 @@ const AdminStaffRoute = () => {
         .toLowerCase();
       return haystack.includes(query);
     });
-  }, [workers, globalFilter, statusFilter, serviceFilter]);
+  }, [
+    workers,
+    globalFilter,
+    statusFilter,
+    serviceFilter,
+    trackFilter,
+    readinessFilter,
+  ]);
 
   const updateWorkerStatus = async (workerId: number, status: WorkerStatus) => {
     setSavingWorkerId(workerId);
@@ -549,8 +625,8 @@ const AdminStaffRoute = () => {
                   Provider Applicants
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Real applications with $50 Express Onboarding verification.
-                  Click a name for the full ID page.
+                  Independent Pros (1099, $50 screening) and Field Crew waitlist
+                  applicants (W-2, free). Click a name for the full ID page.
                 </p>
               </div>
               <div className="grid gap-2 sm:grid-cols-2 lg:flex lg:items-end">
@@ -579,16 +655,54 @@ const AdminStaffRoute = () => {
                   </select>
                 </div>
                 <div className="grid gap-1">
-                  <Label>Service</Label>
+                  <Label>Lane</Label>
                   <select
                     className="h-10 rounded-2xl border border-slate-200 bg-white px-3 text-sm"
                     onChange={(event) => setServiceFilter(event.target.value)}
                     value={serviceFilter}
                   >
-                    <option value="all">All services</option>
-                    <option value="lawncare">Lawn Care</option>
-                    <option value="laundry">Laundry</option>
-                    <option value="window_washing">Window Washing</option>
+                    <option value="all">All lanes</option>
+                    {serviceOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="staff-track-filter">Track</Label>
+                  <select
+                    className="h-10 rounded-2xl border border-slate-200 bg-white px-3 text-sm"
+                    data-testid="staff-track-filter"
+                    id="staff-track-filter"
+                    onChange={(event) => setTrackFilter(event.target.value)}
+                    value={trackFilter}
+                  >
+                    {trackFilterOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="staff-readiness-filter">Readiness</Label>
+                  <select
+                    className="h-10 rounded-2xl border border-slate-200 bg-white px-3 text-sm"
+                    id="staff-readiness-filter"
+                    onChange={(event) => setReadinessFilter(event.target.value)}
+                    value={readinessFilter}
+                  >
+                    <option value="all">All readiness</option>
+                    {(
+                      Object.keys(
+                        providerReadinessLabels
+                      ) as ProviderReadinessStatus[]
+                    ).map((status) => (
+                      <option key={status} value={status}>
+                        {providerReadinessLabels[status]}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

@@ -54,6 +54,7 @@ import { logger } from "../lib/logger";
 import { setOrderStatus } from "../lib/orders";
 import { publishOutboxEvent } from "../lib/outbox";
 import { createCompletionPayoutRecords } from "../lib/payouts";
+import { buildProviderProfileSummary } from "../lib/provider-onboarding";
 import { createAdminRefund, RefundError } from "../lib/refunds";
 import type { AppEnv } from "../types";
 import {
@@ -735,7 +736,15 @@ export const adminRoutes = new Hono<AppEnv>()
       orderBy: desc(workers.createdAt),
     });
 
-    return c.json({ workers: list }, 200);
+    return c.json(
+      {
+        workers: list.map((worker) => ({
+          ...worker,
+          providerProfile: buildProviderProfileSummary(worker),
+        })),
+      },
+      200
+    );
   })
   .post("/workers", async (c) => {
     const adminError = requireAdmin(c);
@@ -885,6 +894,7 @@ export const adminRoutes = new Hono<AppEnv>()
       {
         assignedOrders,
         offers,
+        providerProfile: buildProviderProfileSummary(worker),
         routes: workerRouteRows,
         user: linkedUser
           ? {

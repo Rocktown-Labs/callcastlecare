@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   dbInsert: vi.fn(),
   dbInsertValues: vi.fn(),
   dbQueryUserFindFirst: vi.fn(),
+  dbQueryWorkerFindFirst: vi.fn(),
   dbUpdate: vi.fn(),
   dbUpdateSet: vi.fn(),
   logger: {
@@ -44,6 +45,9 @@ vi.mock("@callcastlecare/db", () => ({
       },
       user: {
         findFirst: mocks.dbQueryUserFindFirst,
+      },
+      workers: {
+        findFirst: mocks.dbQueryWorkerFindFirst,
       },
     },
     update: mocks.dbUpdate,
@@ -170,6 +174,7 @@ describe("provider express onboarding webhook", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.dbQueryUserFindFirst.mockResolvedValue(null);
+    mocks.dbQueryWorkerFindFirst.mockResolvedValue(null);
     mocks.renderEmail.mockResolvedValue({
       html: "<p>Application received</p>",
       text: "Application received",
@@ -235,6 +240,32 @@ describe("provider express onboarding webhook", () => {
         servicesOffered: [],
         userId: "user_provider_1",
       })
+    );
+  });
+
+  it("flags a second paid screening session instead of crediting it again", async () => {
+    mocks.dbQueryUserFindFirst.mockResolvedValue({
+      email: "provider@example.com",
+      id: "user_provider_1",
+    });
+    mocks.dbQueryWorkerFindFirst.mockResolvedValue({
+      ...workerRow,
+      providerVerificationPaidAt: new Date("2026-12-01T00:00:00Z"),
+    });
+
+    const response = await app.request("/webhook/stripe", {
+      body: JSON.stringify(buildProviderCheckoutEvent()),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.dbInsertValues).not.toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user_provider_1" })
+    );
+    expect(mocks.logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ workerId: 42 }),
+      "provider:screening_duplicate_payment"
     );
   });
 
