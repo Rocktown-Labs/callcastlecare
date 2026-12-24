@@ -76,7 +76,12 @@ const mockFetch = () => {
       );
     }
     if (url.includes("/api/v1/checkout/quote-request")) {
-      return Promise.resolve(Response.json({ saved: true }));
+      return Promise.resolve(
+        Response.json({
+          quoteAccessToken: "test-quote-access-token-1234",
+          saved: true,
+        })
+      );
     }
     if (url.includes("/api/v1/checkout/confirm")) {
       return Promise.resolve(
@@ -484,6 +489,7 @@ describe("BookingWizard pressure washing invoice", () => {
         };
       }[];
       paymentOption?: string;
+      quoteAccessToken?: string;
       trackingId?: string;
     };
     expect(body.paymentOption).toBe("deposit_invoice");
@@ -491,6 +497,7 @@ describe("BookingWizard pressure washing invoice", () => {
       window.localStorage.getItem("callcastlecare.quote-request-id.v1")
     );
     expect(body.trackingId).toBeTruthy();
+    expect(body.quoteAccessToken).toBe("test-quote-access-token-1234");
     expect(body.items?.[0]?.itemKind).toBe("pressure_washing");
     expect(body.items?.[0]?.pressureWashing?.photoMediaIds).toEqual([42]);
     expect(body.items?.[0]?.pressureWashing?.photoPaths).toEqual([

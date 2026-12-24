@@ -104,6 +104,7 @@ import type {
 
 const storageKey = "callcastlecare.booking-draft.v1";
 const trackingKey = "callcastlecare.quote-request-id.v1";
+const quoteAccessTokenKey = "callcastlecare.quote-request-token.v1";
 const todayDateValue = () => new Date().toISOString().slice(0, 10);
 
 const grassHeights = [
@@ -637,6 +638,42 @@ const parseStoredDraft = () => {
   }
 };
 
+const getStoredQuoteAccessToken = (trackingId: string) => {
+  if (typeof window === "undefined" || !trackingId) {
+    return "";
+  }
+  try {
+    const stored = window.localStorage.getItem(quoteAccessTokenKey);
+    if (!stored) {
+      return "";
+    }
+    const parsed = JSON.parse(stored) as {
+      token?: unknown;
+      trackingId?: unknown;
+    };
+    return parsed.trackingId === trackingId && typeof parsed.token === "string"
+      ? parsed.token
+      : "";
+  } catch {
+    return "";
+  }
+};
+
+const storeQuoteAccessToken = (trackingId: string, token: string) => {
+  if (typeof window === "undefined" || !trackingId || !token) {
+    return;
+  }
+  window.localStorage.setItem(
+    quoteAccessTokenKey,
+    JSON.stringify({ token, trackingId })
+  );
+};
+
+const getQuoteAccessPayload = (trackingId: string) => {
+  const quoteAccessToken = getStoredQuoteAccessToken(trackingId);
+  return quoteAccessToken ? { quoteAccessToken } : {};
+};
+
 const getTrackingIdPayload = (trackingId: string) =>
   trackingId ? { trackingId } : {};
 
@@ -1129,6 +1166,7 @@ const persistQuoteRequest = async ({
       contact: draft.contact,
       lastCompletedStep,
       payload: draft as unknown as Record<string, unknown>,
+      ...getQuoteAccessPayload(trackingId),
       status,
       trackingId,
     }),
@@ -1143,8 +1181,13 @@ const persistQuoteRequest = async ({
   }
 
   const payload = (await response.json().catch(() => null)) as {
+    quoteAccessToken?: unknown;
     saved?: boolean;
   } | null;
+
+  if (typeof payload?.quoteAccessToken === "string") {
+    storeQuoteAccessToken(trackingId, payload.quoteAccessToken);
+  }
 
   return payload?.saved !== false;
 };
@@ -1154,7 +1197,12 @@ const fetchQuoteRequestDraft = async (trackingId: string) => {
     `/api/v1/checkout/quote-request/${encodeURIComponent(trackingId)}`,
     getServerUrl()
   );
-  const response = await fetch(url);
+  const quoteAccessToken = getStoredQuoteAccessToken(trackingId);
+  const response = await fetch(url, {
+    headers: quoteAccessToken
+      ? { "X-Quote-Access-Token": quoteAccessToken }
+      : undefined,
+  });
   if (!response.ok) {
     return null;
   }
@@ -1565,7 +1613,8 @@ const getPaymentOptionsForDraft = (
 
 const uploadPendingPressureWashingPhotos = async (
   draft: BookingDraft,
-  trackingId: string
+  trackingId: string,
+  quoteAccessToken: string
 ) => {
   const { pressureWashing } = draft;
   if (pressureWashing.photos.length === 0) {
@@ -1594,6 +1643,7 @@ const uploadPendingPressureWashingPhotos = async (
         const upload = await uploadPressureWashingPhoto({
           file,
           id: photo.id,
+          quoteAccessToken,
           trackingId,
         });
         return { photo: { ...photo, ...upload } };
@@ -1633,7 +1683,8 @@ const uploadPendingPressureWashingPhotos = async (
 
 const preparePressureWashingForCheckout = async (
   draft: BookingDraft,
-  trackingId: string
+  trackingId: string,
+  quoteAccessToken: string
 ): Promise<{
   checkoutError?: string;
   draft: BookingDraft;
@@ -1656,7 +1707,8 @@ const preparePressureWashingForCheckout = async (
   }
   const uploadResult = await uploadPendingPressureWashingPhotos(
     draft,
-    trackingId
+    trackingId,
+    quoteAccessToken
   );
   if (uploadResult.error) {
     return {
@@ -3023,6 +3075,7 @@ const BookingWizard = (props: BookingWizardProps) => {
     const nextDraft = emptyDraft(props);
     window.localStorage.removeItem(storageKey);
     window.localStorage.removeItem(trackingKey);
+    window.localStorage.removeItem(quoteAccessTokenKey);
     window.localStorage.removeItem(PRESSURE_WASHING_DRAFT_STORAGE_KEY);
     clearPressureWashingPhotos();
     setDraft(nextDraft);
@@ -3123,7 +3176,8 @@ const BookingWizard = (props: BookingWizardProps) => {
       });
       const uploadResult = await uploadPendingPressureWashingPhotos(
         nextDraft,
-        quoteRequestTrackingId
+        quoteRequestTrackingId,
+        getStoredQuoteAccessToken(quoteRequestTrackingId)
       );
       if (uploadResult.error) {
         setErrors({ "pw.photos": uploadResult.error });
@@ -3215,7 +3269,8 @@ const BookingWizard = (props: BookingWizardProps) => {
     }
     const preparation = await preparePressureWashingForCheckout(
       draft,
-      quoteRequestTrackingId
+      quoteRequestTrackingId,
+      getStoredQuoteAccessToken(quoteRequestTrackingId)
     );
     if (preparation.errors) {
       setErrors((current) => ({ ...current, ...preparation.errors }));
@@ -3266,6 +3321,7 @@ const BookingWizard = (props: BookingWizardProps) => {
             items: getCheckoutItems(workingDraft),
             paymentOption: workingDraft.paymentOption,
             ...getTrackingIdPayload(quoteRequestTrackingId),
+            ...getQuoteAccessPayload(quoteRequestTrackingId),
             tipAmountCents: checkoutTipCents,
             travelDistanceMiles: workingDraft.travel?.distanceMiles,
             travelFeeCents: workingDraft.travel?.feeCents ?? 0,

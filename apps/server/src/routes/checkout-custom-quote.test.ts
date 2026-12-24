@@ -2,6 +2,7 @@ import type * as AuthEmailModule from "@callcastlecare/auth/email";
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { hashQuoteAccessToken } from "../lib/quote-access";
 import type { AppEnv } from "../types";
 import { checkoutRoutes } from "./checkout";
 
@@ -14,7 +15,13 @@ const mocks = vi.hoisted(() => ({
   customerFindFirst: vi.fn(),
   dbAddressFindFirst: vi.fn(),
   dbInsert: vi.fn(),
+  dbInsertReturning: vi.fn(),
+  dbInsertValues: vi.fn(),
   dbTransaction: vi.fn(),
+  dbUpdate: vi.fn(),
+  dbUpdateReturning: vi.fn(),
+  dbUpdateSet: vi.fn(),
+  dbUpdateWhere: vi.fn(),
   env: {
     ADMIN_EMAIL: "admin@callcastlecare.com",
     BETTER_AUTH_SECRET: "test-secret-for-checkout-custom-quote-1234",
@@ -59,11 +66,7 @@ vi.mock("@callcastlecare/db", () => ({
       workers: { findFirst: mocks.workersFindFirst },
     },
     transaction: mocks.dbTransaction,
-    update: vi.fn(() => ({
-      set: vi.fn(() => ({
-        where: vi.fn(() => Promise.resolve()),
-      })),
-    })),
+    update: mocks.dbUpdate,
   },
   eq: vi.fn(),
   gt: vi.fn(),
@@ -244,7 +247,15 @@ beforeEach(() => {
   mocks.txUpdate.mockReturnValue({ set: mocks.txUpdateSet });
   mocks.txUpdateSet.mockReturnValue({ where: mocks.txUpdateWhere });
   mocks.txUpdateWhere.mockResolvedValue([]);
+  mocks.dbUpdate.mockReturnValue({ set: mocks.dbUpdateSet });
+  mocks.dbUpdateSet.mockReturnValue({ where: mocks.dbUpdateWhere });
+  mocks.dbUpdateWhere.mockReturnValue({ returning: mocks.dbUpdateReturning });
+  mocks.dbUpdateReturning.mockResolvedValue([]);
+  mocks.dbInsert.mockReturnValue({ values: mocks.dbInsertValues });
+  mocks.dbInsertValues.mockReturnValue({ returning: mocks.dbInsertReturning });
+  mocks.dbInsertReturning.mockResolvedValue([]);
   mocks.quoteRequestsFindFirst.mockResolvedValue({
+    accessTokenHash: hashQuoteAccessToken("test-quote-access-token-1234"),
     contactEmail: "taylor@example.com",
     id: 9,
     status: "contact_captured",
@@ -313,6 +324,7 @@ describe("custom pressure washing quote checkout", () => {
         },
         items: [customQuoteItem],
         paymentOption: "deposit_invoice",
+        quoteAccessToken: "test-quote-access-token-1234",
         trackingId: "quote-tracking-1234",
       }),
       headers: { "Content-Type": "application/json" },
@@ -353,6 +365,7 @@ describe("custom pressure washing quote checkout", () => {
 
   it("rejects a tracking id whose quote contact does not match the checkout contact", async () => {
     mocks.quoteRequestsFindFirst.mockResolvedValue({
+      accessTokenHash: hashQuoteAccessToken("test-quote-access-token-1234"),
       contactEmail: "victim@example.com",
       id: 9,
       status: "contact_captured",
@@ -368,6 +381,7 @@ describe("custom pressure washing quote checkout", () => {
         },
         items: [customQuoteItem],
         paymentOption: "deposit_invoice",
+        quoteAccessToken: "test-quote-access-token-1234",
         trackingId: "quote-victim-1234",
       }),
       headers: { "Content-Type": "application/json" },
@@ -380,5 +394,131 @@ describe("custom pressure washing quote checkout", () => {
     });
     expect(mocks.checkoutSessionValues).toHaveLength(0);
     expect(mocks.createStripeCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("rejects a tracking id without the quote access token", async () => {
+    mocks.quoteRequestsFindFirst.mockResolvedValue({
+      accessTokenHash: hashQuoteAccessToken("test-quote-access-token-1234"),
+      contactEmail: "taylor@example.com",
+      id: 9,
+      status: "contact_captured",
+    });
+
+    const response = await buildGuestApp().request("/checkout/confirm", {
+      body: JSON.stringify({
+        address: "123 Main St, Little Rock, AR 72201",
+        contact: {
+          email: "taylor@example.com",
+          name: "Taylor Customer",
+          phone: "5015550101",
+        },
+        items: [customQuoteItem],
+        paymentOption: "deposit_invoice",
+        trackingId: "quote-tracking-1234",
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: "Quote request access denied",
+    });
+    expect(mocks.checkoutSessionValues).toHaveLength(0);
+    expect(mocks.createStripeCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it("requires the quote access token to read quote request details", async () => {
+    mocks.quoteRequestsFindFirst.mockResolvedValue({
+      accessTokenHash: hashQuoteAccessToken("test-quote-access-token-1234"),
+      id: 9,
+      lastCompletedStep: 3,
+      payloadJson: { pressureWashing: { photos: [{ id: "photo-1" }] } },
+      status: "contact_captured",
+      trackingId: "quote-tracking-1234",
+      updatedAt: new Date("2026-12-24T10:00:00.000Z"),
+    });
+
+    const denied = await buildGuestApp().request(
+      "/checkout/quote-request/quote-tracking-1234"
+    );
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({
+      error: "Quote request access denied",
+    });
+
+    const allowed = await buildGuestApp().request(
+      "/checkout/quote-request/quote-tracking-1234",
+      {
+        headers: { "X-Quote-Access-Token": "test-quote-access-token-1234" },
+      }
+    );
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toMatchObject({
+      quoteRequest: {
+        lastCompletedStep: 3,
+        payload: { pressureWashing: { photos: [{ id: "photo-1" }] } },
+      },
+    });
+  });
+
+  it("rejects quote request overwrites without the access token", async () => {
+    mocks.quoteRequestsFindFirst.mockResolvedValue({
+      accessTokenHash: hashQuoteAccessToken("test-quote-access-token-1234"),
+      id: 9,
+      status: "contact_captured",
+      trackingId: "quote-tracking-1234",
+    });
+
+    const response = await buildGuestApp().request("/checkout/quote-request", {
+      body: JSON.stringify({
+        contact: { email: "attacker@example.com" },
+        payload: {},
+        status: "contact_captured",
+        trackingId: "quote-tracking-1234",
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: "Quote request access denied",
+    });
+    expect(mocks.dbUpdate).not.toHaveBeenCalled();
+  });
+
+  it("issues a quote access token when creating a quote request and binds its hash", async () => {
+    mocks.quoteRequestsFindFirst.mockResolvedValue(null);
+    mocks.dbInsertReturning.mockResolvedValue([
+      {
+        id: 9,
+        lastCompletedStep: 0,
+        payloadJson: {},
+        status: "draft",
+        trackingId: "quote-tracking-1234",
+        updatedAt: new Date("2026-12-24T10:00:00.000Z"),
+      },
+    ]);
+
+    const response = await buildGuestApp().request("/checkout/quote-request", {
+      body: JSON.stringify({ payload: {}, trackingId: "quote-tracking-1234" }),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      quoteAccessToken?: string;
+      saved?: boolean;
+    };
+    expect(payload.saved).toBe(true);
+    expect(payload.quoteAccessToken).toEqual(expect.any(String));
+    expect(mocks.dbInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        accessTokenHash: hashQuoteAccessToken(payload.quoteAccessToken ?? ""),
+        trackingId: "quote-tracking-1234",
+      })
+    );
   });
 });

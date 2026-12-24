@@ -162,6 +162,7 @@ export const checkoutConfirmRequestSchema = checkoutPreviewRequestSchema.extend(
     }),
     paymentMethodId: z.string().min(1).optional(),
     paymentOption: z.enum(["deposit_invoice", "pay_full", "deposit_cash"]),
+    quoteAccessToken: z.string().trim().min(16).max(256).optional(),
     trackingId: z.string().trim().min(8).max(128).optional(),
   }
 );
@@ -205,6 +206,7 @@ export const publicQuoteRequestSchema = z.object({
     .optional(),
   lastCompletedStep: z.number().int().min(0).max(6).default(0),
   payload: z.record(z.string(), z.unknown()),
+  quoteAccessToken: z.string().trim().min(16).max(256).optional(),
   status: quoteRequestStatusSchema.default("draft"),
   trackingId: z.string().trim().min(8).max(128),
 });

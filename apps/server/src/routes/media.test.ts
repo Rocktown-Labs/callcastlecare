@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { hashQuoteAccessToken } from "../lib/quote-access";
 import type { AppEnv } from "../types";
 import { mediaRoutes } from "./media";
 
@@ -119,11 +120,17 @@ const buildForm = (storagePath: string) => {
   return form;
 };
 
-const buildBookingForm = (trackingId?: string) => {
+const buildBookingForm = (
+  trackingId?: string,
+  quoteAccessToken = "test-quote-access-token-1234"
+) => {
   const form = new FormData();
   form.set("file", new File(["image"], "driveway.jpg", { type: "image/jpeg" }));
   if (trackingId) {
     form.set("trackingId", trackingId);
+  }
+  if (quoteAccessToken) {
+    form.set("quoteAccessToken", quoteAccessToken);
   }
   return form;
 };
@@ -283,8 +290,47 @@ describe("media booking upload quote binding", () => {
     expect(mocks.put).not.toHaveBeenCalled();
   });
 
+  it("rejects uploads without a valid quote access token", async () => {
+    mocks.quoteRequestFindFirst.mockResolvedValue({
+      accessTokenHash: hashQuoteAccessToken("test-quote-access-token-1234"),
+      id: 4,
+      status: "draft",
+    });
+
+    const missingToken = await app.request(
+      "/media/booking-upload",
+      {
+        body: buildBookingForm("quote-tracking-1234", ""),
+        headers: { "x-test-user": "user_1" },
+        method: "POST",
+      },
+      env
+    );
+    expect(missingToken.status).toBe(403);
+
+    const wrongToken = await app.request(
+      "/media/booking-upload",
+      {
+        body: buildBookingForm(
+          "quote-tracking-1234",
+          "wrong-quote-access-token"
+        ),
+        headers: { "x-test-user": "user_1" },
+        method: "POST",
+      },
+      env
+    );
+    expect(wrongToken.status).toBe(403);
+    expect(mocks.put).not.toHaveBeenCalled();
+    expect(mocks.dbInsert).not.toHaveBeenCalled();
+  });
+
   it("binds intake uploads to the quote tracking id and authenticated uploader", async () => {
-    mocks.quoteRequestFindFirst.mockResolvedValue({ id: 4, status: "draft" });
+    mocks.quoteRequestFindFirst.mockResolvedValue({
+      accessTokenHash: hashQuoteAccessToken("test-quote-access-token-1234"),
+      id: 4,
+      status: "draft",
+    });
 
     const response = await app.request(
       "/media/booking-upload",

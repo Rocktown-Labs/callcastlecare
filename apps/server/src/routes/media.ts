@@ -22,6 +22,7 @@ import {
   mediaValidation,
 } from "../lib/integrations/blob";
 import { logger } from "../lib/logger";
+import { isQuoteAccessTokenValid } from "../lib/quote-access";
 import type { AppEnv } from "../types";
 import {
   bookingUploadRequestSchema,
@@ -428,6 +429,10 @@ export const mediaRoutes = new Hono<AppEnv>()
     const user = c.get("user");
     const rawTrackingId =
       typeof body.trackingId === "string" ? body.trackingId.trim() : "";
+    const quoteAccessToken =
+      typeof body.quoteAccessToken === "string"
+        ? body.quoteAccessToken.trim()
+        : "";
     let trackingId = rawTrackingId;
 
     if (trackingId) {
@@ -437,15 +442,22 @@ export const mediaRoutes = new Hono<AppEnv>()
         return c.json({ error: "Invalid tracking id" }, 400);
       }
       const quoteRequest = await db.query.quoteRequests.findFirst({
-        columns: { id: true, status: true },
+        columns: { accessTokenHash: true, id: true, status: true },
         where: eq(quoteRequests.trackingId, trackingId),
       });
-      const isActive =
-        quoteRequest &&
-        quoteRequest.status !== "abandoned" &&
-        quoteRequest.status !== "cancelled";
-      if (!isActive) {
+      if (!quoteRequest) {
         return c.json({ error: "Active quote request not found" }, 404);
+      }
+      if (
+        quoteRequest.status === "abandoned" ||
+        quoteRequest.status === "cancelled"
+      ) {
+        return c.json({ error: "Active quote request not found" }, 404);
+      }
+      if (
+        !isQuoteAccessTokenValid(quoteAccessToken, quoteRequest.accessTokenHash)
+      ) {
+        return c.json({ error: "Quote request access denied" }, 403);
       }
     } else if (user) {
       const safeUserId = user.id

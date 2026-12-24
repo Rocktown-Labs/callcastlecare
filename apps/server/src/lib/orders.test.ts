@@ -340,6 +340,7 @@ describe("finalizeCheckoutPayment", () => {
       totalCents: 12_500,
     });
     mocks.dbQueryQuoteRequest.mockResolvedValue({
+      accessTokenHash: "quote-token-hash",
       checkoutSessionId: 33,
       contactEmail: "arthur@camelot.test",
     });
@@ -468,6 +469,7 @@ describe("finalizeCheckoutPayment", () => {
       totalCents: 12_500,
     });
     mocks.dbQueryQuoteRequest.mockResolvedValue({
+      accessTokenHash: "quote-token-hash",
       checkoutSessionId: 33,
       contactEmail: "arthur@camelot.test",
     });
@@ -551,6 +553,7 @@ describe("finalizeCheckoutPayment", () => {
       userId: null,
     });
     mocks.dbQueryQuoteRequest.mockResolvedValue({
+      accessTokenHash: "quote-token-hash",
       checkoutSessionId: 999,
       contactEmail: "arthur@camelot.test",
     });

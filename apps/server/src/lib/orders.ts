@@ -427,7 +427,11 @@ export const finalizeCheckoutPayment = async (input: {
     }),
     quoteTrackingId
       ? db.query.quoteRequests.findFirst({
-          columns: { checkoutSessionId: true, contactEmail: true },
+          columns: {
+            accessTokenHash: true,
+            checkoutSessionId: true,
+            contactEmail: true,
+          },
           where: eq(quoteRequests.trackingId, quoteTrackingId),
         })
       : Promise.resolve(null),
@@ -442,6 +446,8 @@ export const finalizeCheckoutPayment = async (input: {
   const quoteRequestOwnsCheckout = Boolean(
     quoteTrackingId &&
     boundQuoteRequest &&
+    typeof boundQuoteRequest.accessTokenHash === "string" &&
+    boundQuoteRequest.accessTokenHash.length > 0 &&
     boundQuoteRequest.checkoutSessionId === existingSession.id &&
     sessionContactEmail &&
     normalizeEmail(boundQuoteRequest.contactEmail) === sessionContactEmail

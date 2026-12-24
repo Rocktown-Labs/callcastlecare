@@ -87,6 +87,11 @@ import {
 import { getPrimaryOrigin } from "../lib/origin";
 import { releasePendingWorkerPayouts } from "../lib/payouts";
 import {
+  createQuoteAccessToken,
+  hashQuoteAccessToken,
+  isQuoteAccessTokenValid,
+} from "../lib/quote-access";
+import {
   materializeSubscriptionPeriodOrders,
   updateServiceSubscriptionStatus,
   upsertServiceSubscription,
@@ -1307,6 +1312,7 @@ interface PublicQuoteRequestInput {
   };
   lastCompletedStep: number;
   payload: Record<string, unknown>;
+  quoteAccessToken?: string;
   status:
     | "draft"
     | "contact_captured"
@@ -1350,6 +1356,11 @@ const upsertPublicQuoteRequest = async (input: PublicQuoteRequestInput) => {
   });
 
   if (existing) {
+    if (
+      !isQuoteAccessTokenValid(input.quoteAccessToken, existing.accessTokenHash)
+    ) {
+      return { accessDenied: true as const };
+    }
     const [updated] = await db
       .update(quoteRequests)
       .set({
@@ -1366,10 +1377,12 @@ const upsertPublicQuoteRequest = async (input: PublicQuoteRequestInput) => {
     return { quoteRequest: updated, statusCode: 200 as const };
   }
 
+  const accessToken = createQuoteAccessToken();
   const [created] = await db
     .insert(quoteRequests)
     .values({
       ...toQuoteRequestValues(input),
+      accessTokenHash: hashQuoteAccessToken(accessToken),
       trackingId: input.trackingId,
     })
     .returning();
@@ -1378,7 +1391,7 @@ const upsertPublicQuoteRequest = async (input: PublicQuoteRequestInput) => {
     throw new Error("Failed to create quote request");
   }
 
-  return { quoteRequest: created, statusCode: 201 as const };
+  return { accessToken, quoteRequest: created, statusCode: 201 as const };
 };
 
 const providerCheckoutSchema = z.object({
@@ -1809,9 +1822,23 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
   let quoteRequestId: number | undefined;
   if (parsed.data.trackingId) {
     const quoteRequest = await db.query.quoteRequests.findFirst({
-      columns: { contactEmail: true, id: true, status: true },
+      columns: {
+        accessTokenHash: true,
+        contactEmail: true,
+        id: true,
+        status: true,
+      },
       where: eq(quoteRequests.trackingId, parsed.data.trackingId),
     });
+    if (
+      !quoteRequest ||
+      !isQuoteAccessTokenValid(
+        parsed.data.quoteAccessToken,
+        quoteRequest.accessTokenHash
+      )
+    ) {
+      return c.json({ error: "Quote request access denied" }, 403);
+    }
     const isActive =
       quoteRequest &&
       quoteRequest.status !== "abandoned" &&
@@ -2648,6 +2675,15 @@ export const checkoutRoutes = new Hono<AppEnv>()
       return c.json({ error: "Quote request not found" }, 404);
     }
 
+    if (
+      !isQuoteAccessTokenValid(
+        c.req.header("x-quote-access-token"),
+        quoteRequest.accessTokenHash
+      )
+    ) {
+      return c.json({ error: "Quote request access denied" }, 403);
+    }
+
     return c.json(
       {
         quoteRequest: {
@@ -2683,6 +2719,10 @@ export const checkoutRoutes = new Hono<AppEnv>()
       }
     );
 
+    if (result && "accessDenied" in result) {
+      return c.json({ error: "Quote request access denied" }, 403);
+    }
+
     if (!result) {
       return c.json(
         {
@@ -2708,6 +2748,9 @@ export const checkoutRoutes = new Hono<AppEnv>()
 
     return c.json(
       {
+        ...("accessToken" in result
+          ? { quoteAccessToken: result.accessToken }
+          : {}),
         quoteRequest: toQuoteRequestResponse(quoteRequest),
         saved: true,
       },

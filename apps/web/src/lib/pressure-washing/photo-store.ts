@@ -86,16 +86,21 @@ export const getPressureWashingPhotoUpload = (id: string) =>
 export const uploadPressureWashingPhoto = async ({
   file,
   id,
+  quoteAccessToken,
   trackingId,
 }: {
   file: File;
   id: string;
+  quoteAccessToken?: string;
   trackingId: string;
 }): Promise<PressureWashingPhotoUpload> => {
   const formData = new FormData();
   formData.append("file", file);
   if (trackingId) {
     formData.append("trackingId", trackingId);
+  }
+  if (quoteAccessToken) {
+    formData.append("quoteAccessToken", quoteAccessToken);
   }
   const response = await fetch(
     new URL("/api/v1/media/booking-upload", getServerUrl()),
