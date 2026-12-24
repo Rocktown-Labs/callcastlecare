@@ -228,9 +228,9 @@ describe("BookingWizard", () => {
 
     expect(await screen.findByText("Review and reserve")).toBeTruthy();
     expect(screen.getByText("Due today")).toBeTruthy();
-    expect(screen.getAllByText("$40.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$80.00").length).toBeGreaterThan(0);
     expect(
-      screen.queryByRole("button", { name: /deposit now, invoice later/iu })
+      screen.queryByRole("button", { name: /deposit today/iu })
     ).toBeNull();
     expect(
       screen.getByRole("button", { name: /pay in full today/iu })
@@ -345,10 +345,10 @@ describe("BookingWizard", () => {
 
     expect(await screen.findByText("Choose products")).toBeTruthy();
     expect(screen.getByRole("button", { name: /royal wash/iu })).toBeTruthy();
-    expect(screen.getAllByText("$40.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$75.00").length).toBeGreaterThan(0);
 
     fireEvent.click(
-      screen.getByRole("button", { name: /add bedding for \$20\.00 more/iu })
+      screen.getByRole("button", { name: /add bedding for \$50\.00 more/iu })
     );
 
     expect(
@@ -362,7 +362,7 @@ describe("BookingWizard", () => {
     ).toBeNull();
   });
 
-  it("offers the $50 quote deposit for an on-site visit without property data", async () => {
+  it("offers the $75 quote deposit for an on-site visit without property data", async () => {
     mockFetch();
 
     render(
@@ -400,7 +400,7 @@ describe("BookingWizard", () => {
         name: /groundskeeper custom quote deposit/iu,
       })
     ).toBeTruthy();
-    expect(screen.getAllByText("$50.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$75.00").length).toBeGreaterThan(0);
     expect(
       screen.queryByRole("button", { name: /groundskeeper small lot/iu })
     ).toBeNull();
@@ -488,7 +488,7 @@ describe("BookingWizard", () => {
     clickFirstContinue();
 
     expect(await screen.findByText("Review and reserve")).toBeTruthy();
-    expect(screen.getAllByText("$525.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$449.00").length).toBeGreaterThan(0);
     expect(screen.getByText("2x Wash & Fold")).toBeTruthy();
     expect(screen.getByText("1x Window Wash")).toBeTruthy();
     expect(screen.queryByText("Estimated plan savings")).toBeNull();
@@ -507,11 +507,9 @@ describe("BookingWizard", () => {
     );
 
     expect(await screen.findByText("Review and reserve")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /cash later/iu })).toBeNull();
     expect(
-      screen.queryByRole("button", { name: /deposit now, cash later/iu })
-    ).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /deposit now, invoice later/iu })
+      screen.getByRole("button", { name: /deposit today/iu })
     ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /pay in full today/iu })

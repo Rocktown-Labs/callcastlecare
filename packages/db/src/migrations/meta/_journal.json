@@ -169,6 +169,20 @@
       "when": 1793300084787,
       "tag": "0023_polite_molten_man",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798132224218,
+      "tag": "0024_left_mentallo",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798139531440,
+      "tag": "0025_mushy_the_phantom",
+      "breakpoints": true
     }
   ]
 }

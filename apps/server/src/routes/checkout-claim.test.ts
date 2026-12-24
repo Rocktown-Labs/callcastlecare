@@ -328,7 +328,7 @@ describe("GET /checkout/access-token", () => {
     expect(payload.customerEmail).toBe("taylor@example.com");
     expect(payload.maskedEmail).toBe("t***@***.com");
     expect(payload.payment).toMatchObject({
-      depositCents: 5000,
+      depositCents: 7500,
       isPaidInFull: false,
       totalCents: 30_000,
     });

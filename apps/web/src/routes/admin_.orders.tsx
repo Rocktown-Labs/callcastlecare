@@ -46,11 +46,15 @@ interface AdminOrderSummary {
   } | null;
   order: {
     assignedWorkerId?: number | null;
+    balanceStatus?: string;
     createdAt: string;
+    depositPaidCents?: number;
     groupStatus?: string;
     groupStatusLabel?: string;
     id: number;
     orderIds: number[];
+    paymentOption?: string;
+    remainingBalanceCents?: number;
     scheduledStartAt?: string | null;
     serviceCount?: number;
     serviceLabel?: string;
@@ -60,6 +64,19 @@ interface AdminOrderSummary {
     totalPriceCents: number;
   };
 }
+
+const getBalanceStatusTone = (status?: string) => {
+  if (status === "paid") {
+    return "bg-emerald-100 text-emerald-800";
+  }
+  if (status === "failed") {
+    return "bg-rose-100 text-rose-800";
+  }
+  if (status === "invoiced") {
+    return "bg-sky-100 text-sky-800";
+  }
+  return "bg-amber-100 text-amber-800";
+};
 
 const getAdminSession = async () => {
   const response = await fetch(new URL("/api/v1/me", getServerUrl()), {
@@ -317,6 +334,20 @@ const AdminOrdersRoute = () => {
                       <Badge className={getStatusTone(status)}>
                         {order.groupStatusLabel ?? order.statusLabel ?? status}
                       </Badge>
+                      {labels.includes("Pressure Washing") ? (
+                        <Badge className="bg-amber-100 text-amber-900">
+                          Pressure Washing
+                        </Badge>
+                      ) : null}
+                      {order.remainingBalanceCents &&
+                      order.remainingBalanceCents > 0 ? (
+                        <Badge
+                          className={getBalanceStatusTone(order.balanceStatus)}
+                        >
+                          Balance {order.balanceStatus ?? "due"}:{" "}
+                          {formatCents(order.remainingBalanceCents)}
+                        </Badge>
+                      ) : null}
                       <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-500">
                         <ShieldCheck className="size-3.5" /> Ticket
                       </span>
@@ -356,6 +387,13 @@ const AdminOrdersRoute = () => {
                       <p className="text-2xl font-black text-lime-700">
                         {formatCents(order.totalPriceCents)}
                       </p>
+                      {typeof order.depositPaidCents === "number" &&
+                      order.depositPaidCents > 0 ? (
+                        <p className="mt-1 text-xs font-semibold text-slate-500">
+                          Paid {formatCents(order.depositPaidCents)} · Balance{" "}
+                          {formatCents(order.remainingBalanceCents ?? 0)}
+                        </p>
+                      ) : null}
                       <span className="mt-2 inline-flex items-center gap-2 text-slate-950">
                         Open ticket
                         <ArrowRight className="size-4" />

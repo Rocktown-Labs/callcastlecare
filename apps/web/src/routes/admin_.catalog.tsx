@@ -34,7 +34,13 @@ interface CatalogItem {
   description: string;
   interval: "month" | "one_time" | "week" | "year";
   name: string;
-  serviceType: "combo" | "fee" | "laundry" | "lawncare" | "window_washing";
+  serviceType:
+    | "combo"
+    | "fee"
+    | "laundry"
+    | "lawncare"
+    | "pressure_washing"
+    | "window_washing";
   slug: string;
   lastSyncStatus?: string | null;
   lastSyncedAt?: string | null;

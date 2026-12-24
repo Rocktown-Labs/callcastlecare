@@ -34,7 +34,7 @@ const arkansasCities = [
 const bookingSteps = [
   {
     description:
-      "Pick lawn care, laundry, window washing, or a qualified bundle.",
+      "Pick lawn care, laundry, window washing, pressure washing, or a qualified bundle.",
     icon: Check,
     title: "Choose services",
   },
@@ -87,7 +87,7 @@ export default function ServicesSection() {
           )}
         </div>
 
-        <div className="grid grid-cols-1 items-stretch gap-8 md:grid-cols-3">
+        <div className="grid grid-cols-1 items-stretch gap-8 sm:grid-cols-2 lg:grid-cols-4">
           {serviceCatalog.map((service) => {
             const Icon = service.icon;
 
@@ -133,19 +133,25 @@ export default function ServicesSection() {
 
                 <div className="mx-6 flex min-h-28 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
                   <p className="text-xs font-semibold text-slate-500">
-                    Starting at
+                    {service.cardPriceLabel ? "Laundry pricing" : "Starting at"}
                   </p>
-                  <div className="mt-1 flex flex-wrap items-baseline justify-center gap-1">
-                    <span className="text-3xl font-black text-slate-950">
-                      ${service.startingPrice}
-                    </span>
-                    <span className="text-xs text-slate-500">
-                      /{service.priceUnit}
-                    </span>
-                  </div>
+                  {service.cardPriceLabel ? (
+                    <p className="mt-1 text-xl font-black leading-tight text-slate-950">
+                      {service.cardPriceLabel}
+                    </p>
+                  ) : (
+                    <div className="mt-1 flex flex-wrap items-baseline justify-center gap-1">
+                      <span className="text-3xl font-black text-slate-950">
+                        ${service.startingPrice}
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        /{service.priceUnit}
+                      </span>
+                    </div>
+                  )}
                   <p className="mt-1 flex items-center justify-center gap-1 text-center text-xs font-semibold text-emerald-600">
                     <Sparkles className="size-3" />
-                    {service.subscriptionInfo}
+                    {service.cardPriceDetail ?? service.subscriptionInfo}
                   </p>
                 </div>
 
@@ -189,9 +195,10 @@ export default function ServicesSection() {
             </h2>
             <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600">
               CastleCare helps Arkansas households book lawn care, laundry
-              pickup, and window washing with clear pricing, guided checkout,
-              and 2-hour appointment windows. Exact coverage is confirmed during
-              booking as provider availability opens city by city.
+              pickup, window washing, and pressure washing with clear pricing,
+              guided checkout, and 2-hour appointment windows. Exact coverage is
+              confirmed during booking as provider availability opens city by
+              city.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-2">

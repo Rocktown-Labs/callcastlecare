@@ -12,6 +12,7 @@ export interface AdminBookingAlertEmailProps {
   customerEmail?: string;
   customerName?: string;
   customerPhone?: string;
+  remainingBalanceCents?: number;
   services?: string[];
 }
 
@@ -24,6 +25,7 @@ export const AdminBookingAlertEmail = Object.assign(
     customerEmail = "Email pending",
     customerName = "Customer",
     customerPhone = "Phone pending",
+    remainingBalanceCents = 0,
     services = [],
   }: AdminBookingAlertEmailProps) => (
     <EmailShell
@@ -42,7 +44,11 @@ export const AdminBookingAlertEmail = Object.assign(
           <InfoRow label="Services" value={services.join(", ") || "Pending"} />
           <InfoRow label="Address" value={address} />
           <InfoRow label="Window" value={appointmentWindow} />
-          <InfoRow label="Due today" value={formatCents(amountDueCents)} />
+          <InfoRow label="Paid today" value={formatCents(amountDueCents)} />
+          <InfoRow
+            label="Remaining balance"
+            value={formatCents(remainingBalanceCents)}
+          />
         </Section>
         {adminUrl ? (
           <Section className="pt-6">

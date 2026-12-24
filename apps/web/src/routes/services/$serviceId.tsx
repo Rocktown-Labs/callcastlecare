@@ -21,16 +21,31 @@ import {
 
 import MarketingLayout from "@/components/home/marketing-layout";
 import {
+  businessContact,
+  getBusinessContactJsonLd,
+} from "@/lib/business-contact";
+import {
   centralArkansasArea,
   getService,
   serviceCatalog,
   servicePageContent,
 } from "@/lib/service-catalog";
+import type { ServiceId } from "@/lib/service-catalog";
 
 const siteUrl = "https://callcastlecare.com";
 
 const getAbsoluteUrl = (path: string) =>
   path.startsWith("http") ? path : `${siteUrl}${path}`;
+
+const getCheckoutCopy = (serviceId: ServiceId) => {
+  if (serviceId === "laundry") {
+    return "Laundry-only orders collect full payment up front.";
+  }
+  if (serviceId === "pressure-washing") {
+    return "Pressure washing reserves with a $75 deposit today or Pay in full today. Custom quotes are confirmed from photos.";
+  }
+  return "Lawn Care and Window Washing reserve with a $75 deposit or Pay in full today. Small $75 entry bookings are paid in full today.";
+};
 
 const ServiceDetailPage = () => {
   const { serviceId } = useParams({ from: "/services/$serviceId" });
@@ -136,6 +151,12 @@ const ServiceDetailPage = () => {
                   </div>
                 ))}
               </div>
+              {page.coverageLine ? (
+                <p className="mt-5 flex items-start gap-2 text-sm font-semibold leading-6 text-lime-200">
+                  <Sparkles className="mt-1 size-4 shrink-0" />
+                  {page.coverageLine}
+                </p>
+              ) : null}
             </div>
 
             <aside aria-label="Service quote summary">
@@ -179,6 +200,42 @@ const ServiceDetailPage = () => {
             </div>
           </div>
         </section>
+
+        {page.pricingTiers ? (
+          <section className="bg-slate-50 py-16">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+              <p className="text-sm font-bold uppercase tracking-widest text-cyan-700">
+                Pricing
+              </p>
+              <h2 className="mt-4 text-3xl font-black sm:text-4xl">
+                Clear prices before you book.
+              </h2>
+              {page.pricingNote ? (
+                <p className="mt-4 max-w-3xl text-base leading-7 text-slate-600">
+                  {page.pricingNote}
+                </p>
+              ) : null}
+              <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {page.pricingTiers.map((tier) => (
+                  <div
+                    className="flex flex-col rounded-3xl border border-slate-200 bg-white p-6 shadow-sm"
+                    key={tier.name}
+                  >
+                    <p className="text-sm font-bold uppercase tracking-wider text-slate-500">
+                      {tier.name}
+                    </p>
+                    <p className="mt-2 text-3xl font-black text-slate-950">
+                      {tier.price}
+                    </p>
+                    <p className="mt-3 text-sm leading-6 text-slate-600">
+                      {tier.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        ) : null}
 
         <section className="bg-slate-50 py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -224,9 +281,7 @@ const ServiceDetailPage = () => {
                 <CircleDollarSign className="mb-4 size-6 text-cyan-700" />
                 <h3 className="text-lg font-black">Clear checkout</h3>
                 <p className="mt-3 text-sm leading-6 text-slate-600">
-                  {service.id === "laundry"
-                    ? "Laundry-only orders collect full payment up front."
-                    : "Lawn Care and Window Washing reserve the appointment with a $50 deposit."}
+                  {getCheckoutCopy(service.id)}
                 </p>
               </div>
               <div className="rounded-3xl border border-slate-200 bg-white p-6">
@@ -417,7 +472,21 @@ const ServiceDetailPage = () => {
 
             <p className="mt-10 text-sm text-white/45">
               Starting price shown: {priceLabel}. Final quote depends on the
-              service details you provide during booking.
+              service details you provide during booking. Questions? Email{" "}
+              <a
+                className="font-semibold text-lime-200 underline underline-offset-4"
+                href={`mailto:${businessContact.supportEmail}`}
+              >
+                {businessContact.supportEmail}
+              </a>{" "}
+              or visit the{" "}
+              <Link
+                className="font-semibold text-lime-200 underline underline-offset-4"
+                to={businessContact.helpPath}
+              >
+                Help Center
+              </Link>
+              .
             </p>
           </div>
         </section>
@@ -437,9 +506,9 @@ const ServiceDetailPage = () => {
                 </h2>
                 <p className="mt-4 text-base leading-7 text-slate-600">
                   CastleCare is building an on-demand provider network for lawn
-                  care, laundry pickup, and window washing. See the lanes,
-                  requirements, payouts, and onboarding options built for people
-                  who want flexible service work.
+                  care, laundry pickup, window washing, and pressure washing.
+                  See the lanes, requirements, payouts, and onboarding options
+                  built for people who want flexible service work.
                 </p>
               </div>
               <Link to="/earn">
@@ -500,6 +569,7 @@ export const Route = createFileRoute("/services/$serviceId")({
                 image,
                 name: "CastleCare",
                 url: siteUrl,
+                ...getBusinessContactJsonLd(siteUrl),
               },
               {
                 "@id": `${url}#service`,
@@ -515,13 +585,24 @@ export const Route = createFileRoute("/services/$serviceId")({
                 description,
                 image,
                 name: service.shortName,
-                offers: {
-                  "@type": "Offer",
-                  availability: "https://schema.org/InStock",
-                  price: service.startingPrice,
-                  priceCurrency: "USD",
-                  url,
-                },
+                offers: [
+                  {
+                    "@type": "Offer",
+                    availability: "https://schema.org/InStock",
+                    price: service.startingPrice,
+                    priceCurrency: "USD",
+                    url,
+                  },
+                  ...(page.pricingTiers ?? []).map((tier) => ({
+                    "@type": "Offer",
+                    availability: "https://schema.org/InStock",
+                    description: tier.description,
+                    name: tier.name,
+                    price: tier.priceValue,
+                    priceCurrency: "USD",
+                    url,
+                  })),
+                ],
                 provider: {
                   "@id": `${siteUrl}/#organization`,
                 },

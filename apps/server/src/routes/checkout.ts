@@ -6,6 +6,7 @@ import {
   getLawncareLotTier,
   getLawncarePlanId,
   getScheduledWindowForSlot,
+  requiresUpfrontPayFull,
   STANDARD_DEPOSIT_CENTS,
 } from "@callcastlecare/api";
 import type { CheckoutPreviewRequest } from "@callcastlecare/api";
@@ -85,6 +86,11 @@ import {
 } from "../lib/orders";
 import { getPrimaryOrigin } from "../lib/origin";
 import { releasePendingWorkerPayouts } from "../lib/payouts";
+import {
+  createQuoteAccessToken,
+  hashQuoteAccessToken,
+  isQuoteAccessTokenValid,
+} from "../lib/quote-access";
 import {
   materializeSubscriptionPeriodOrders,
   updateServiceSubscriptionStatus,
@@ -201,6 +207,21 @@ const getAmountDueCents = (input: {
     ? input.totalCents
     : getCheckoutDepositCents(input.totalCents);
 
+const hasCustomPressureWashingQuote = (
+  lineItems: ReturnType<typeof computeCheckoutPreview>["lineItems"]
+) =>
+  lineItems.some((lineItem) => {
+    if (lineItem.itemKind !== "pressure_washing") {
+      return false;
+    }
+    const { pressureWashing } = lineItem.metadata;
+    return Boolean(
+      pressureWashing &&
+      typeof pressureWashing === "object" &&
+      (pressureWashing as { isCustom?: unknown }).isCustom === true
+    );
+  });
+
 const applyCatalogPriceOverrides = (
   preview: ReturnType<typeof computeCheckoutPreview>,
   catalogRows: (typeof stripeCatalogItems.$inferSelect)[],
@@ -211,7 +232,13 @@ const applyCatalogPriceOverrides = (
   let { subtotalCents } = preview;
   let { totalCents } = preview;
   const lineItems = preview.lineItems.map((lineItem) => {
-    if (!lineItem.planId || !selectedPlans.has(lineItem.planId)) {
+    // Pressure washing prices are always recomputed from the submitted scope,
+    // sizes, and add-ons. Never let a stale catalog amount overwrite them.
+    if (
+      lineItem.itemKind === "pressure_washing" ||
+      !lineItem.planId ||
+      !selectedPlans.has(lineItem.planId)
+    ) {
       return lineItem;
     }
 
@@ -233,8 +260,27 @@ const applyCatalogPriceOverrides = (
     };
   });
 
-  return { ...preview, lineItems, subtotalCents, totalCents };
+  const depositCents = getCheckoutDepositCents(totalCents);
+  const hasCustomQuote =
+    preview.hasCustomQuote === true ||
+    hasCustomPressureWashingQuote(preview.lineItems);
+  return {
+    ...preview,
+    depositCents,
+    hasCustomQuote,
+    lineItems,
+    remainingBalanceCents: totalCents - depositCents,
+    requiresFullPayment: !hasCustomQuote && requiresUpfrontPayFull(totalCents),
+    subtotalCents,
+    totalCents,
+  };
 };
+
+const formatCentsLabel = (cents: number) =>
+  `$${(cents / 100).toLocaleString("en-US", {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+  })}`;
 
 const getStripeLineItems = (
   lineItems: ReturnType<typeof computeCheckoutPreview>["lineItems"],
@@ -272,10 +318,26 @@ const getStripeCheckoutLineItems = (input: {
   paymentOption: ParsedCheckoutConfirm["paymentOption"];
   preview: ReturnType<typeof computeCheckoutPreview>;
 }) => {
-  if (!(input.hasRecurringCheckout || input.paymentOption === "pay_full")) {
+  if (input.hasRecurringCheckout || input.paymentOption === "pay_full") {
+    return getStripeLineItems(input.preview.lineItems, input.catalogRows);
+  }
+  if (input.paymentOption !== "deposit_invoice") {
     return;
   }
-  return getStripeLineItems(input.preview.lineItems, input.catalogRows);
+  const depositCents = getCheckoutDepositCents(input.preview.totalCents);
+  const remainingBalanceCents = Math.max(
+    0,
+    input.preview.totalCents - depositCents
+  );
+  return [
+    {
+      amountCents: depositCents,
+      currency: "usd",
+      description: `Booking deposit due today. Remaining balance of ${formatCentsLabel(remainingBalanceCents)} will be invoiced after service completion.`,
+      name: `CastleCare ${formatCentsLabel(depositCents)} Booking Deposit`,
+      quantity: 1,
+    },
+  ];
 };
 
 const getAddressLabel = (address: {
@@ -742,7 +804,63 @@ const getEpochDate = (value: unknown) =>
     ? new Date(value * 1000)
     : null;
 
+const handleOrderBalanceInvoiceEvent = async (event: StripeWebhookEvent) => {
+  const invoice = event.data.object;
+  const metadata = getObjectMetadata(invoice);
+  if (metadata?.type !== "order_remaining_balance") {
+    return false;
+  }
+
+  const orderId = Number(metadata.orderId);
+  if (!(Number.isInteger(orderId) && orderId > 0)) {
+    logger.warn(
+      { invoiceId: getStringField(invoice.id) },
+      "stripe_webhook:balance_invoice_order_missing"
+    );
+    return true;
+  }
+
+  const isPaid = event.type === "invoice.paid";
+  const [updatedOrder] = await db
+    .update(orders)
+    .set(
+      isPaid
+        ? {
+            balancePaidAt: new Date(),
+            balanceStatus: "paid",
+            updatedAt: new Date(),
+          }
+        : {
+            balanceStatus: "failed",
+            updatedAt: new Date(),
+          }
+    )
+    .where(eq(orders.id, orderId))
+    .returning({
+      assignedWorkerId: orders.assignedWorkerId,
+      id: orders.id,
+    });
+
+  logger.info(
+    {
+      balanceStatus: isPaid ? "paid" : "failed",
+      orderId,
+      orderUpdated: Boolean(updatedOrder),
+    },
+    "stripe_webhook:order_balance_invoice_updated"
+  );
+
+  if (isPaid && updatedOrder?.assignedWorkerId) {
+    await releasePendingWorkerPayouts(updatedOrder.assignedWorkerId);
+  }
+
+  return true;
+};
+
 const handleInvoiceEvent = async (event: StripeWebhookEvent) => {
+  if (await handleOrderBalanceInvoiceEvent(event)) {
+    return;
+  }
   const invoice = event.data.object;
   const stripeSubscriptionId = getStripeObjectId(invoice.subscription);
   if (!stripeSubscriptionId) {
@@ -1194,6 +1312,7 @@ interface PublicQuoteRequestInput {
   };
   lastCompletedStep: number;
   payload: Record<string, unknown>;
+  quoteAccessToken?: string;
   status:
     | "draft"
     | "contact_captured"
@@ -1237,6 +1356,11 @@ const upsertPublicQuoteRequest = async (input: PublicQuoteRequestInput) => {
   });
 
   if (existing) {
+    if (
+      !isQuoteAccessTokenValid(input.quoteAccessToken, existing.accessTokenHash)
+    ) {
+      return { accessDenied: true as const };
+    }
     const [updated] = await db
       .update(quoteRequests)
       .set({
@@ -1253,10 +1377,12 @@ const upsertPublicQuoteRequest = async (input: PublicQuoteRequestInput) => {
     return { quoteRequest: updated, statusCode: 200 as const };
   }
 
+  const accessToken = createQuoteAccessToken();
   const [created] = await db
     .insert(quoteRequests)
     .values({
       ...toQuoteRequestValues(input),
+      accessTokenHash: hashQuoteAccessToken(accessToken),
       trackingId: input.trackingId,
     })
     .returning();
@@ -1265,7 +1391,7 @@ const upsertPublicQuoteRequest = async (input: PublicQuoteRequestInput) => {
     throw new Error("Failed to create quote request");
   }
 
-  return { quoteRequest: created, statusCode: 201 as const };
+  return { accessToken, quoteRequest: created, statusCode: 201 as const };
 };
 
 const providerCheckoutSchema = z.object({
@@ -1400,6 +1526,17 @@ const getCheckoutPricing = async (input: {
     catalogRows,
     planIds
   );
+  if (
+    !hasRecurringCheckout &&
+    adjustedPreview.requiresFullPayment &&
+    input.checkout.paymentOption !== "pay_full"
+  ) {
+    return {
+      error:
+        "This booking must be paid in full today. Choose Pay in full to continue.",
+      status: 409 as const,
+    } as const;
+  }
   const amountDueCents = getAmountDueCents({
     paymentOption: input.checkout.paymentOption,
     totalCents: adjustedPreview.totalCents,
@@ -1444,7 +1581,9 @@ const reserveCheckoutSession = (input: {
   planIds: string[];
   preview: ReturnType<typeof computeCheckoutPreview>;
   requestId: string;
+  quoteRequestId?: number;
   scheduledSlots: ScheduledCheckoutSlot[];
+  trackingId?: string;
   travel: NonNullable<ReturnType<typeof getTrustedTravelEstimate>>;
 }) =>
   db.transaction(async (tx) => {
@@ -1503,6 +1642,7 @@ const reserveCheckoutSession = (input: {
           contact: input.contact,
           paymentOption: input.paymentOption,
           planIds: input.planIds,
+          quoteTrackingId: input.trackingId ?? null,
           requestId: input.requestId,
           travelDistanceMiles: input.travel.distanceMiles,
           travelFeeCents: input.travel.feeCents,
@@ -1516,6 +1656,23 @@ const reserveCheckoutSession = (input: {
       .returning();
     if (!createdCheckoutSession) {
       throw new Error("Failed to create checkout session");
+    }
+
+    if (input.quoteRequestId && input.trackingId) {
+      // Bind the quote request to this checkout session so finalization can
+      // trust guest-uploaded intake media only for the bound quote/contact.
+      await tx
+        .update(quoteRequests)
+        .set({
+          checkoutSessionId: createdCheckoutSession.id,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(quoteRequests.id, input.quoteRequestId),
+            eq(quoteRequests.trackingId, input.trackingId)
+          )
+        );
     }
 
     await tx.insert(checkoutItems).values(
@@ -1662,6 +1819,44 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
     return c.json({ error: pricing.error }, pricing.status);
   }
 
+  let quoteRequestId: number | undefined;
+  if (parsed.data.trackingId) {
+    const quoteRequest = await db.query.quoteRequests.findFirst({
+      columns: {
+        accessTokenHash: true,
+        contactEmail: true,
+        id: true,
+        status: true,
+      },
+      where: eq(quoteRequests.trackingId, parsed.data.trackingId),
+    });
+    if (
+      !quoteRequest ||
+      !isQuoteAccessTokenValid(
+        parsed.data.quoteAccessToken,
+        quoteRequest.accessTokenHash
+      )
+    ) {
+      return c.json({ error: "Quote request access denied" }, 403);
+    }
+    const isActive =
+      quoteRequest &&
+      quoteRequest.status !== "abandoned" &&
+      quoteRequest.status !== "cancelled";
+    if (!isActive) {
+      return c.json({ error: "Active quote request not found" }, 404);
+    }
+    const quoteEmail = quoteRequest.contactEmail?.trim().toLowerCase() ?? "";
+    const contactEmail = parsed.data.contact.email.trim().toLowerCase();
+    if (!quoteEmail || quoteEmail !== contactEmail) {
+      return c.json(
+        { error: "Quote request does not match checkout contact" },
+        409
+      );
+    }
+    quoteRequestId = quoteRequest.id;
+  }
+
   let checkoutSession;
   try {
     checkoutSession = await reserveCheckoutSession({
@@ -1673,8 +1868,10 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
       paymentOption: parsed.data.paymentOption,
       planIds: pricing.planIds,
       preview: pricing.preview,
+      quoteRequestId,
       requestId: c.get("requestId"),
       scheduledSlots: pricing.scheduledSlots,
+      trackingId: parsed.data.trackingId,
       travel,
     });
   } catch (error) {
@@ -1686,6 +1883,11 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
 
   const origin = getCheckoutOrigin(c);
   const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
+  const depositCents = getCheckoutDepositCents(pricing.preview.totalCents);
+  const remainingBalanceCents =
+    parsed.data.paymentOption === "pay_full"
+      ? 0
+      : Math.max(0, pricing.preview.totalCents - depositCents);
   let stripeCheckoutSession;
   try {
     const stripeCustomerId = await getOrCreateStripeCustomer({
@@ -1710,11 +1912,21 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
         checkoutMode: hasRecurringCheckout ? "subscription" : "payment",
         checkoutSessionId: String(checkoutSession.id),
         customerId: String(customer.id),
+        depositCents: String(
+          parsed.data.paymentOption === "pay_full"
+            ? pricing.preview.totalCents
+            : depositCents
+        ),
         paymentOption: parsed.data.paymentOption,
         planIds: pricing.planIds.join(","),
+        remainingBalanceCents: String(remainingBalanceCents),
         totalCents: String(pricing.preview.totalCents),
       },
       mode: hasRecurringCheckout ? "subscription" : "payment",
+      setupFutureUsage:
+        !hasRecurringCheckout && parsed.data.paymentOption === "deposit_invoice"
+          ? "off_session"
+          : undefined,
       stripeCustomerId,
       subscriptionMetadata: {
         billingInterval: pricing.recurringPlans[0]?.interval ?? "month",
@@ -2199,6 +2411,7 @@ export const checkoutRoutes = new Hono<AppEnv>()
 
     return c.json({ url: stripeCheckoutSession.url }, 200);
   })
+  // eslint-disable-next-line eslint/complexity -- Pre-existing provider verification flow with Stripe session recovery paths.
   .post("/provider/resume", async (c) => {
     const userResult = requireUser(c);
     if (userResult.error) {
@@ -2417,9 +2630,18 @@ export const checkoutRoutes = new Hono<AppEnv>()
       {
         address: resolvedAddress,
         addressId: resolvedAddressId,
+        amountDueCents: adjustedPreview.requiresFullPayment
+          ? adjustedPreview.totalCents
+          : adjustedPreview.depositCents,
+        depositCents: adjustedPreview.depositCents,
         lineItems: adjustedPreview.lineItems,
+        remainingBalanceCents: adjustedPreview.requiresFullPayment
+          ? 0
+          : adjustedPreview.remainingBalanceCents,
+        requiresFullPayment: adjustedPreview.requiresFullPayment,
         subtotalCents: adjustedPreview.subtotalCents,
         totalCents: adjustedPreview.totalCents,
+        travelFeeCents: adjustedPreview.travelFeeCents,
       },
       200
     );
@@ -2451,6 +2673,15 @@ export const checkoutRoutes = new Hono<AppEnv>()
 
     if (!quoteRequest) {
       return c.json({ error: "Quote request not found" }, 404);
+    }
+
+    if (
+      !isQuoteAccessTokenValid(
+        c.req.header("x-quote-access-token"),
+        quoteRequest.accessTokenHash
+      )
+    ) {
+      return c.json({ error: "Quote request access denied" }, 403);
     }
 
     return c.json(
@@ -2488,6 +2719,10 @@ export const checkoutRoutes = new Hono<AppEnv>()
       }
     );
 
+    if (result && "accessDenied" in result) {
+      return c.json({ error: "Quote request access denied" }, 403);
+    }
+
     if (!result) {
       return c.json(
         {
@@ -2513,6 +2748,9 @@ export const checkoutRoutes = new Hono<AppEnv>()
 
     return c.json(
       {
+        ...("accessToken" in result
+          ? { quoteAccessToken: result.accessToken }
+          : {}),
         quoteRequest: toQuoteRequestResponse(quoteRequest),
         saved: true,
       },

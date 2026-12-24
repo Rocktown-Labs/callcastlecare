@@ -11,13 +11,38 @@ const pageDescription =
 const faqs = [
   {
     answer:
-      "You choose the services, address, date, and two-hour arrival window. CastleCare then asks the service-specific questions needed for a useful quote and guides you to deposit or checkout.",
+      "You choose the services, address, date, and two-hour arrival window. CastleCare then asks the service-specific questions needed for a useful quote and guides you to your deposit or checkout choice.",
     question: "How does CastleCare booking work?",
   },
   {
     answer:
-      "Lawn Care and Window Washing use a $50 deposit to reserve the appointment, then the remaining balance can be invoiced, paid up front, or handled after service. Laundry-only bookings are designed to be paid up front.",
-    question: "Why do some services require a deposit?",
+      "Lawn Care, Window Washing, and Pressure Washing reserve larger one-time jobs with a $75 deposit or Pay in full today. Small $75 entry services, including Royal Wash laundry, are paid in full today. Laundry-only orders are always paid up front.",
+    question: "How does the $75 deposit work?",
+  },
+  {
+    answer:
+      "On larger one-time jobs you can choose Pay in full today or a $75 deposit today with the remaining balance invoiced after completion. Returning customers may also see a deposit now, cash later option. Recurring plans and subscriptions are billed monthly starting today.",
+    question: "What are my payment choices?",
+  },
+  {
+    answer:
+      "Royal Wash is $75 per order. Royal Wash + Bedding is $125 per order. Royal Wash Supreme is $399/mo for a family of 3 to 4 and includes weekly pickup, wash, fold, and delivery with bedding included. Extra load or bag is +$50 and extra comforter is +$25. Supreme members can pause or skip for a credit, with no rollover and no unlimited loads.",
+    question: "How much does laundry pickup cost?",
+  },
+  {
+    answer:
+      "Driveway pressure washing starts at $149 for Small, $199 for Standard, and $279 for Large. House soft wash starts at $249, Full Castle Exterior bundles start at $349, and the member seasonal tier is $379. Over 1,000 sq ft driveway or custom home jobs are quoted from photos.",
+    question: "How much does pressure washing cost?",
+  },
+  {
+    answer:
+      "Pressure washing cleans driveways made of concrete, asphalt, or pavers, plus walkways, porches, and low-pressure house soft wash on siding, trim, soffits, fascia, and foundation. We do not clean loose-stone driveways or roofs. Every pressure washing booking requires at least one photo so we can confirm size, surface, and staining before the final invoice.",
+    question: "What does pressure washing include?",
+  },
+  {
+    answer:
+      "A provisional $50 heavy stain treatment can be added to a pressure washing booking. We confirm it from your photos and remove the fee before the final invoice if photos show light staining. Oil, rust, and red clay stains often lighten, but some may not fully disappear.",
+    question: "What is the provisional stain fee?",
   },
   {
     answer:
@@ -26,17 +51,17 @@ const faqs = [
   },
   {
     answer:
-      "For lawn care, CastleCare asks about grass height and property fit. For laundry, it asks whether bedding is included. For window washing, it asks stories, pane count, cleaning scope, screens, and optional photos.",
+      "For lawn care, CastleCare asks about grass height and property fit. For laundry, it asks whether bedding is included. For window washing, it asks stories, pane count, cleaning scope, screens, and optional photos. For pressure washing, it asks you to size the driveway or house, confirm an outdoor spigot, upload at least one photo, and confirm prep.",
     question: "What details do you need for each service?",
   },
   {
     answer:
-      "CastleCare currently serves Arkansas, with Central Arkansas as the first operating focus. Service-area requests help prioritize where the network expands next.",
+      "CastleCare currently serves Arkansas, with Central Arkansas as the first operating focus. Pressure washing serves Little Rock, North Little Rock, Conway, Searcy, Cabot, Bryant, Maumelle, and nearby Central Arkansas towns. Service-area requests help prioritize where the network expands next.",
     question: "Where is CastleCare available?",
   },
   {
     answer:
-      "Yes. The site supports recurring care plans for qualifying services, including lawn care, laundry, window washing, and combo subscriptions when the selected services qualify.",
+      "Yes. The site supports recurring care plans for qualifying services, including lawn care, laundry, window washing, pressure washing, and combo subscriptions when the selected services qualify. Combo prices start at $179/mo for Monthly CastleCare, $249/mo for Bi-Weekly Royal Duo, $449/mo for Royal Linen & Panes Duo, $339/mo for Crown Estate Trio, and $429/mo for Crown Estate Trio Deluxe.",
     question: "Can I book recurring service?",
   },
   {
@@ -46,8 +71,13 @@ const faqs = [
   },
   {
     answer:
-      "Provider onboarding starts on the Earn page. CastleCare is building toward an on-demand worker network for lawn care, laundry pickup, and window washing.",
+      "Provider onboarding starts on the Earn page. CastleCare is building toward an on-demand worker network for lawn care, laundry pickup, window washing, and pressure washing.",
     question: "How do I work with CastleCare?",
+  },
+  {
+    answer:
+      "Email help@callcastlecare.com or send a request through the Help Center at /help. If a customer support phone number is available, it appears in the footer and can be tapped to call.",
+    question: "How do I contact CastleCare?",
   },
 ] as const;
 

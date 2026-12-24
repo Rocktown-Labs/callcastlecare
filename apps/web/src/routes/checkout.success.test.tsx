@@ -96,7 +96,7 @@ describe("CheckoutSuccessPage", () => {
       orderId: 42,
       orderNumber: "Order #42",
       payment: {
-        depositCents: 5000,
+        depositCents: 7500,
         isPaidInFull: false,
         paymentChoice: "Deposit paid today",
         totalCents: 12_000,
@@ -133,10 +133,10 @@ describe("CheckoutSuccessPage", () => {
       orderId: 43,
       orderNumber: "Order #43",
       payment: {
-        depositCents: 5000,
+        depositCents: 7500,
         isPaidInFull: true,
         paymentChoice: "Paid in full",
-        totalCents: 5000,
+        totalCents: 7500,
       },
       services: ["Laundry"],
       success: true,

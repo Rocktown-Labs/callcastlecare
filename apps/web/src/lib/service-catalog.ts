@@ -1,4 +1,5 @@
-import { Grid2x2, Home, Ruler, Shirt, Sprout } from "lucide-react";
+import { DRIVEWAY_TIER_CENTS } from "@callcastlecare/api";
+import { Droplets, Grid2x2, Home, Ruler, Shirt, Sprout } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { z } from "zod";
 
@@ -6,6 +7,7 @@ export const serviceIdSchema = z.enum([
   "lawncare",
   "laundry",
   "window-washing",
+  "pressure-washing",
 ]);
 
 export type ServiceId = z.infer<typeof serviceIdSchema>;
@@ -13,6 +15,8 @@ export type ServiceId = z.infer<typeof serviceIdSchema>;
 export interface ServiceCatalogItem {
   accentClassName: string;
   badge: string;
+  cardPriceDetail?: string;
+  cardPriceLabel?: string;
   ctaText: string;
   description: string;
   detailHeading: string;
@@ -39,10 +43,18 @@ export interface ServicePageStep {
   title: string;
 }
 
+export interface ServicePricingTier {
+  description: string;
+  name: string;
+  price: string;
+  priceValue: number;
+}
+
 export interface ServicePageContent {
   aiAnswer: string;
   bookingPrefill: string;
   cityExpansionNote: string;
+  coverageLine?: string;
   faq: ServicePageFaq[];
   finalCta: string;
   finalCtaBody: string;
@@ -50,6 +62,8 @@ export interface ServicePageContent {
   heroAlt: string;
   intro: string;
   localProof: string[];
+  pricingNote?: string;
+  pricingTiers?: ServicePricingTier[];
   primaryKeyword: string;
   process: ServicePageStep[];
   proofLine: string;
@@ -94,15 +108,17 @@ export const serviceCatalog: ServiceCatalogItem[] = [
   {
     accentClassName: "border-sky-400/30 bg-sky-400/10 text-sky-300",
     badge: "Royal Wash",
+    cardPriceDetail: "Weekly Supreme plan $399/mo",
+    cardPriceLabel: "$75 Royal / $125 with bedding",
     ctaText: "Explore Laundry",
     description:
-      "Same-day wash and fold, pickup, and delivery so the weekly laundry pile stops eating your day.",
+      "Royal Wash $75, Royal Wash + Bedding $125, and Weekly Supreme $399/mo with pickup, wash, fold, and delivery.",
     detailHeading: "Fresh laundry, folded neatly, back at your door.",
     features: [
-      "Wash, dry, and crisp fold garment care",
-      "Pickup and delivery scheduling",
-      "Premium detergents and stain treatment",
-      "Bedding, linens, and weekly plans",
+      "Royal Wash $75 per order",
+      "Royal Wash + Bedding $125 per order",
+      "Weekly Royal Wash Supreme $399/mo",
+      "Extra load or bag +$50, extra comforter +$25",
     ],
     icon: Shirt,
     id: "laundry",
@@ -113,12 +129,12 @@ export const serviceCatalog: ServiceCatalogItem[] = [
       "Optional bedding and linen handling",
       "Delivery status updates by email or SMS",
     ],
-    priceUnit: "load",
+    priceUnit: "order",
     seoDescription:
-      "Schedule laundry pickup and delivery in Arkansas with CastleCare. Wash and fold, bedding, and recurring laundry plans.",
+      "Schedule laundry pickup and delivery in Arkansas with CastleCare. Royal Wash $75, Royal Wash + Bedding $125, and Weekly Supreme $399/mo.",
     shortName: "Laundry",
-    startingPrice: 40,
-    subscriptionInfo: "Weekly laundry care plans available",
+    startingPrice: 75,
+    subscriptionInfo: "Weekly Supreme plan $399/mo",
     title: "Laundry",
   },
   {
@@ -151,6 +167,37 @@ export const serviceCatalog: ServiceCatalogItem[] = [
     subscriptionInfo: "Monthly and bi-annual plans available",
     title: "Window Washing",
   },
+  {
+    accentClassName: "border-amber-400/30 bg-amber-400/10 text-amber-300",
+    badge: "Curb Reset",
+    ctaText: "Explore Pressure Washing",
+    description:
+      "Driveway pressure washing and low-pressure house soft wash across Central Arkansas with fixed prices by size.",
+    detailHeading: "A cleaner driveway and a brighter house.",
+    features: [
+      "Driveway, front walkway, and porch washing",
+      "Low-pressure soft wash for siding and trim",
+      "Draw your driveway on an aerial view for a live price",
+      "Package price when you book driveway and house together",
+    ],
+    icon: Droplets,
+    id: "pressure-washing",
+    // Placeholder art until a pressure washing photo is approved.
+    image: "/callcastlecare/media/technician-van-night.png",
+    included: [
+      "Driveway, walkway, and porch surface cleaning",
+      "Siding, trim, soffits, fascia, and foundation soft wash",
+      "Photo review before the final invoice",
+      "Back patio and gutter brightening add-ons",
+    ],
+    priceUnit: "visit",
+    seoDescription:
+      "Book driveway pressure washing and low-pressure house soft washing in Central Arkansas with CastleCare. Fixed prices by size, a $75 deposit today, and a $379 member seasonal tier.",
+    shortName: "Pressure Washing",
+    startingPrice: DRIVEWAY_TIER_CENTS.small / 100,
+    subscriptionInfo: "$75 deposit today, $379 member seasonal tier",
+    title: "Pressure Washing",
+  },
 ];
 
 export const serviceOptions = serviceCatalog.map(({ icon, id, shortName }) => ({
@@ -167,55 +214,87 @@ export const sortServiceIds = (serviceIds: readonly ServiceId[]) =>
 export const servicePageContent: Record<ServiceId, ServicePageContent> = {
   laundry: {
     aiAnswer:
-      "CastleCare provides same-day wash and fold laundry pickup and delivery in Arkansas. Customers choose laundry during booking, add bedding if needed, pick a 2-hour window, and pay for laundry-only orders up front before pickup.",
+      "CastleCare provides laundry pickup, wash and fold, and delivery in Arkansas. Royal Wash is $75, Royal Wash + Bedding is $125, and Royal Wash Supreme is $399/mo for a family of 3 to 4 with weekly bedding included. Extra load or bag is +$50 and extra comforter is +$25. Supreme members can pause or skip for a credit, with no rollover and no unlimited loads.",
     bookingPrefill:
-      "The booking flow opens with Royal Wash selected, so you can go straight into address, pickup window, bedding, and contact details.",
+      "The booking flow opens with Royal Wash selected. Choose bedding if you need it, pick a 2-hour pickup window, and add your contact details.",
     cityExpansionNote:
       "Royal Wash is built first for Arkansas, with the same booking workflow ready to expand as pickup coverage grows.",
+    coverageLine:
+      "Pickup and delivery for Little Rock, North Little Rock, Conway, Searcy, Cabot, Bryant, Maumelle, and nearby Arkansas towns.",
     faq: [
       {
         answer:
-          "Laundry-only bookings are designed for same-day wash and fold when schedule capacity is available. The booking flow asks for your pickup window and confirms the next available 2-hour slot.",
-        question: "Can CastleCare do same-day wash and fold?",
+          "Royal Wash is $75 per order and Royal Wash + Bedding is $125 per order. Extra load or bag is +$50. Extra comforter is +$25.",
+        question: "How much does laundry pickup cost?",
       },
       {
         answer:
-          "Yes. Select the bedding option during booking so sheets, blankets, and linens are included in the quote.",
+          "Royal Wash Supreme is $399/mo and built for a family of 3 to 4. It includes weekly pickup, wash, fold, and delivery with bedding included. You can pause or skip for a credit, but there is no rollover and no unlimited loads.",
+        question: "What is included in Royal Wash Supreme?",
+      },
+      {
+        answer:
+          "Yes. Choose Royal Wash + Bedding for a one-time order, or Royal Wash Supreme for weekly bedding care. Extra comforters are +$25 each and extra loads or bags are +$50.",
         question: "Can I include bedding with my laundry pickup?",
       },
       {
         answer:
-          "Laundry-only bookings collect full payment up front. If you bundle laundry with lawn care or window washing, the checkout step will show the available payment choices for that combination.",
+          "Laundry-only bookings are paid in full today at checkout. If you bundle laundry with lawn care, window washing, or pressure washing, the checkout step shows the payment choices for that combination.",
         question: "How does payment work for laundry?",
       },
       {
         answer:
-          "CastleCare starts in Arkansas. The app is designed to add more pickup zones as operations scale city by city.",
-        question: "Where is laundry pickup available?",
+          "Supreme members can pause or skip a week for a billing credit. Credits do not roll over, and the plan does not include unlimited loads.",
+        question: "Can I pause or skip a Royal Wash Supreme week?",
       },
     ],
     finalCta: "Get my laundry pickup window",
     finalCtaBody:
-      "Start a Royal Wash quote, choose your pickup time, and tell us whether bedding is coming with the load.",
-    headline: "Fast and Affordable Same-Day Wash and Fold",
-    heroAlt: "CastleCare laundry pickup van ready for same-day wash and fold",
+      "Start a Royal Wash order, choose your pickup time, and tell us whether bedding is coming with the load.",
+    headline: "Laundry Pickup, Wash and Fold, and Delivery",
+    heroAlt: "CastleCare laundry pickup van ready for wash and fold pickup",
     intro:
-      "Laundry should not own your evening. Royal Wash gives you pickup, wash, fold, and delivery in one guided booking flow, with bedding options and clear status updates after you reserve.",
+      "Laundry should not own your evening. Royal Wash gives you pickup, wash, fold, and delivery in one guided booking flow. Choose Royal Wash for $75, add bedding for $125, or make weekly laundry care simple with Royal Wash Supreme at $399/mo.",
     localProof: [
-      "Same-day pickup flow",
-      "Laundry-only checkout up front",
-      "Bedding and linen option",
+      "Royal Wash $75",
+      "Royal Wash + Bedding $125",
+      "Weekly Supreme $399/mo",
     ],
-    primaryKeyword: "same-day wash and fold laundry",
+    pricingNote:
+      "Laundry-only orders are paid in full today. Extra load or bag is +$50. Extra comforter is +$25.",
+    pricingTiers: [
+      {
+        description:
+          "One-time pickup, wash, and fold for standard weekly laundry. Extra load or bag +$50.",
+        name: "Royal Wash",
+        price: "$75/order",
+        priceValue: 75,
+      },
+      {
+        description:
+          "One-time wash and fold with bedding included. Extra comforter +$25, extra load or bag +$50.",
+        name: "Royal Wash + Bedding",
+        price: "$125/order",
+        priceValue: 125,
+      },
+      {
+        description:
+          "For a family of 3 to 4. Weekly pickup, wash, fold, and delivery with bedding included. Pause or skip for a credit, no rollover, and no unlimited loads.",
+        name: "Royal Wash Supreme",
+        price: "$399/mo",
+        priceValue: 399,
+      },
+    ],
+    primaryKeyword: "laundry pickup and delivery",
     process: [
       {
         description:
-          "Choose Royal Wash, enter your address, and pick a 2-hour pickup window.",
+          "Choose Royal Wash, Royal Wash + Bedding, or Royal Wash Supreme, then pick a 2-hour pickup window.",
         title: "Reserve pickup",
       },
       {
         description:
-          "Tell us whether the order includes bedding, linens, or garment-only wash and fold.",
+          "Tell us whether the order includes bedding, or add Supreme for weekly bedding care.",
         title: "Set the details",
       },
       {
@@ -227,17 +306,18 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
     proofLine:
       "Best for busy renters, homeowners, parents, and anyone who wants the laundry pile gone without calling around.",
     quoteDetails: [
-      "Pickup and delivery scheduling",
-      "Wash, dry, and folded garment care",
-      "Bedding and linen handling",
-      "SMS consent and delivery updates",
+      "Doorstep pickup and delivery",
+      "Royal Wash $75 for one-time wash and fold",
+      "Royal Wash + Bedding $125 with extra comforter +$25",
+      "Royal Wash Supreme $399/mo for a family of 3 to 4",
+      "Pause or skip credit, no rollover, no unlimited loads",
     ],
-    secondaryKeyword: "laundry pickup and delivery",
+    secondaryKeyword: "wash and fold laundry service",
     serviceArea: "Laundry pickup and delivery in Arkansas",
   },
   lawncare: {
     aiAnswer:
-      "CastleCare offers lawn care booking in Arkansas for mowing, edging, trimming, cleanup, and recurring yard maintenance. Customers choose lawn care, enter the property address, select grass height, reserve a 2-hour appointment window, and place a $50 deposit for non-laundry service.",
+      "CastleCare offers lawn care booking in Arkansas for mowing, edging, trimming, cleanup, and recurring yard maintenance. Customers choose lawn care, enter the property address, select grass height, reserve a 2-hour appointment window, and either pay in full today or place a $75 deposit for larger jobs.",
     bookingPrefill:
       "The booking flow opens with Groundskeeper Lawncare selected, then asks for address, preferred window, grass height, photos, and product choice.",
     cityExpansionNote:
@@ -260,7 +340,7 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
       },
       {
         answer:
-          "Lawn Care reservations use a $50 deposit to hold the appointment window, with the remaining balance handled through the checkout choice shown in booking.",
+          "Lawn care reservations use a $75 deposit or Pay in full today. Small $75 entry bookings are paid in full today; larger one-time jobs let you choose Pay in full today or a $75 deposit with the remaining balance invoiced after service.",
         question: "How much is due today for lawn care?",
       },
     ],
@@ -273,7 +353,7 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
       "Groundskeeper Lawncare is built for yards that need reliable mowing, clean edges, and a booking flow that does not make you chase a quote by phone.",
     localProof: [
       "2-hour service windows",
-      "$50 appointment deposit",
+      "$75 deposit or Pay in full today",
       "Recurring care options",
     ],
     primaryKeyword: "lawn care in Arkansas",
@@ -290,7 +370,7 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
       },
       {
         description:
-          "Reserve with a $50 deposit, then get the balance confirmed around service completion.",
+          "Reserve with Pay in full today or a $75 deposit, then get the remaining balance invoiced after service completion.",
         title: "Reserve the job",
       },
     ],
@@ -305,9 +385,124 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
     secondaryKeyword: "affordable lawn mowing",
     serviceArea: "Lawn mowing and yard cleanup in Arkansas",
   },
+  "pressure-washing": {
+    aiAnswer:
+      "CastleCare offers driveway pressure washing and low-pressure house soft washing across Central Arkansas. Customers draw their driveway on an aerial view or pick a size, see a fixed price update live, add at least one photo, and reserve a 2-hour window with a $75 deposit today. Driveway prices start at $149, house soft wash starts at $249, Full Castle Exterior bundles start at $349, and the member seasonal tier is $379.",
+    bookingPrefill:
+      "The booking flow opens with Pressure Washing selected, then asks for contact details and shows the driveway drawing tool, house size, add-ons, and a live price.",
+    cityExpansionNote:
+      "Pressure washing serves Little Rock, North Little Rock, Conway, Searcy, Cabot, Bryant, Maumelle, and nearby Central Arkansas towns, and grows as trained crews are added.",
+    coverageLine:
+      "Serving Little Rock, North Little Rock, Conway, Searcy, Cabot, Bryant, Maumelle, and nearby Central Arkansas towns.",
+    faq: [
+      {
+        answer:
+          "Driveway pressure washing starts at $149 for Small, $199 for Standard, and $279 for Large. Over 1,000 sq ft is a custom quote at $0.30 per sq ft, confirmed from photos. House soft wash starts at $249, Full Castle Exterior bundles start at $349, and the member seasonal tier is $379.",
+        question: "How much does pressure washing cost?",
+      },
+      {
+        answer:
+          "We clean driveways made of concrete, asphalt, or pavers. We do not clean loose-stone driveways or roofs. House soft wash uses low pressure on siding, trim, soffits, fascia, and foundation.",
+        question: "What surfaces do you pressure wash?",
+      },
+      {
+        answer:
+          "Yes. Every pressure washing booking needs at least one photo of the areas to wash. We use photos to confirm size, surface, and staining before the final invoice.",
+        question: "Do I need to upload photos?",
+      },
+      {
+        answer:
+          "You can pay in full today or pay a $75 deposit today and have the remaining balance invoiced after completion. Custom quotes are deposit only until we confirm the price from your photos. A provisional $50 heavy stain treatment is removed before the final invoice if photos show light staining.",
+        question: "How does the $75 deposit work?",
+      },
+      {
+        answer:
+          "Oil, rust, and red clay stains often lighten. Some may not fully disappear. We confirm stain treatment from your photos and remove the provisional $50 heavy stain fee if photos show light staining.",
+        question: "Will oil and rust stains come out?",
+      },
+      {
+        answer:
+          "Yes. We need a working outdoor spigot. If you do not have one, send us a help request at /help and we will work it out.",
+        question: "Do you need water at my home?",
+      },
+    ],
+    finalCta: "See my pressure washing price",
+    finalCtaBody:
+      "Draw your driveway or pick a size, add the house if you like, and see your price right away.",
+    headline: "Driveway Pressure Washing and House Soft Wash",
+    heroAlt: "CastleCare service van ready for an exterior cleaning visit",
+    intro:
+      "Pick the driveway, the house, or both. See a fixed price by size right in the booking form, upload a photo, and reserve with a $75 deposit today. Book both and save with the Full Castle Exterior package.",
+    localProof: [
+      "Fixed prices by size",
+      "$75 deposit today",
+      "Photos confirm final price",
+    ],
+    pricingNote:
+      "Every pressure washing visit reserves with a $75 deposit today. Larger fixed-price jobs can also pay in full today. Custom quotes are confirmed from your photos before the balance is invoiced.",
+    pricingTiers: [
+      {
+        description:
+          "Driveway Small $149, Standard $199, Large $279. Over 1,000 sq ft is a custom quote at $0.30 per sq ft.",
+        name: "Curb Reset driveway",
+        price: "From $149",
+        priceValue: 149,
+      },
+      {
+        description:
+          "1-story from $249, 2-story from $329, and 3+ stories or over 3,000 sq ft quoted from photos.",
+        name: "House Refresh soft wash",
+        price: "From $249",
+        priceValue: 249,
+      },
+      {
+        description:
+          "Book driveway and house together and save up to 15% compared with separate visits.",
+        name: "Full Castle Exterior bundle",
+        price: "From $349",
+        priceValue: 349,
+      },
+      {
+        description:
+          "Seasonal exterior care plan for CastleCare members. Ask our team about joining.",
+        name: "Member seasonal tier",
+        price: "$379",
+        priceValue: 379,
+      },
+    ],
+    primaryKeyword: "pressure washing in Central Arkansas",
+    process: [
+      {
+        description:
+          "Draw your driveway on the aerial view or tap a size. Add your house size and stories.",
+        title: "Size the job",
+      },
+      {
+        description:
+          "See your price, package savings, and add-ons update live as you answer. Add at least one photo for review.",
+        title: "See your price",
+      },
+      {
+        description:
+          "Confirm prep and reserve your window with a $75 deposit today or pay in full today.",
+        title: "Reserve the visit",
+      },
+    ],
+    proofLine:
+      "Best for curb appeal, pre-listing cleanup, and seasonal exterior refreshes across Central Arkansas.",
+    quoteDetails: [
+      "Driveway, walkway, and porch washing on concrete, asphalt, or pavers",
+      "Low-pressure house soft wash for siding, trim, soffits, fascia, and foundation",
+      "At least one intake photo required for every booking",
+      "Back patio and gutter brightening add-ons",
+      "Provisional $50 heavy stain treatment, removed if photos show light staining",
+    ],
+    secondaryKeyword: "house soft washing",
+    serviceArea: "Driveway and house washing in Central Arkansas",
+  },
   "window-washing": {
     aiAnswer:
-      "CastleCare provides window washing in Arkansas for exterior panes, inside-and-out glass, screens, and recurring window care. Customers choose window washing, enter stories and rough pane count, optionally add photos, and reserve a 2-hour appointment window with a $50 deposit.",
+      "CastleCare provides window washing in Arkansas for exterior panes, inside-and-out glass, screens, and recurring window care. Customers choose window washing, enter stories and rough pane count, optionally add photos, and reserve a 2-hour appointment window with a $75 deposit or by paying in full today.",
     bookingPrefill:
       "The booking flow opens with Royal Pane selected, then asks for stories, pane estimate, screen cleaning, photos, and checkout preference.",
     cityExpansionNote:
@@ -330,21 +525,21 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
       },
       {
         answer:
-          "Window Washing reservations use a $50 deposit to hold your appointment window. You can choose deposit plus invoice later, pay in full today, or deposit plus cash later.",
+          "Window washing reservations use a $75 deposit or Pay in full today. Larger jobs let you choose Pay in full today or a $75 deposit today with the remaining balance invoiced after completion. Returning customers may also see a cash later option.",
         question: "How does window washing checkout work?",
       },
     ],
     finalCta: "Get my window washing quote",
     finalCtaBody:
       "Tell us the pane count, stories, and whether screens need attention. CastleCare will guide the quote from there.",
-    headline: "Fast and Affordable Window Washing",
+    headline: "Window Washing for Clear, Bright Rooms",
     heroAlt: "CastleCare technician washing bright residential windows",
     intro:
       "Royal Pane gives you clear glass without the back-and-forth. Choose exterior-only or inside-and-out service, add screens if needed, and reserve a window that fits your day.",
     localProof: [
       "Exterior or inside-and-out",
       "Pane and story estimate",
-      "$50 appointment deposit",
+      "$75 deposit or Pay in full today",
     ],
     primaryKeyword: "window washing in Arkansas",
     process: [
@@ -360,7 +555,7 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
       },
       {
         description:
-          "Hold the appointment with a $50 deposit and pick the payment path that fits the job.",
+          "Reserve with Pay in full today or a $75 deposit and pick the payment path that fits the job.",
         title: "Confirm checkout",
       },
     ],
@@ -387,7 +582,7 @@ export const comboSubscriptions: {
 }[] = [
   {
     description: "2 Lawn Care visits plus 2 wash and fold pickups each month.",
-    discountLabel: "From $250/month",
+    discountLabel: "From $249/month",
     frequency: "Monthly billing",
     id: "bi_weekly_royal_duo",
     name: "Bi-Weekly Royal Duo",
@@ -396,7 +591,7 @@ export const comboSubscriptions: {
   {
     description:
       "4 wash and fold pickups plus 1 exterior Window Washing visit each month.",
-    discountLabel: "$280/month",
+    discountLabel: "$449/month",
     frequency: "Monthly billing",
     id: "royal_linen_panes_duo",
     name: "Royal Linen & Panes Duo",
@@ -405,7 +600,7 @@ export const comboSubscriptions: {
   {
     description:
       "1 Lawn Care visit plus 1 exterior Window Washing visit each month.",
-    discountLabel: "From $200/month",
+    discountLabel: "From $179/month",
     frequency: "Monthly billing",
     id: "monthly_castle_care",
     name: "Monthly CastleCare",
@@ -413,7 +608,7 @@ export const comboSubscriptions: {
   },
   {
     description: "Bi-weekly mow, wash and fold, and 1 monthly window washing.",
-    discountLabel: "From $300/month",
+    discountLabel: "From $339/month",
     frequency: "Monthly billing",
     id: "crown_estate_trio",
     name: "Crown Estate Trio",
@@ -422,7 +617,7 @@ export const comboSubscriptions: {
   {
     description:
       "Crown Estate Trio plus inside-and-out windows and bedding on laundry visits.",
-    discountLabel: "From $360/month",
+    discountLabel: "From $429/month",
     frequency: "Monthly billing",
     id: "crown_estate_trio_deluxe",
     name: "Crown Estate Trio Deluxe",
@@ -433,6 +628,7 @@ export const comboSubscriptions: {
 export const serviceQuestionIcons = {
   bedding: Home,
   grass: Ruler,
+  pressureWashing: Droplets,
   windows: Grid2x2,
 } as const;
 

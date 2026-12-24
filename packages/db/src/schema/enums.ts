@@ -4,6 +4,7 @@ export const serviceTypeEnum = pgEnum("service_type", [
   "lawncare",
   "laundry",
   "window_washing",
+  "pressure_washing",
 ]);
 
 export const windowWashingPackageEnum = pgEnum("window_washing_package", [
@@ -32,6 +33,7 @@ export const pricingTierEnum = pgEnum("pricing_tier", [
   "small",
   "medium",
   "large",
+  "custom",
 ]);
 
 export const workerStatusEnum = pgEnum("worker_status", [
@@ -100,6 +102,9 @@ export const mediaTypeEnum = pgEnum("media_type", [
   "laundry_folded",
   "laundry_dropoff",
   "dispute_evidence",
+  "pressure_washing_intake",
+  "pressure_washing_before",
+  "pressure_washing_after",
 ]);
 
 export const notificationChannelEnum = pgEnum("notification_channel", [
@@ -161,6 +166,7 @@ export const checkoutItemKindEnum = pgEnum("checkout_item_kind", [
   "laundry",
   "window_washing",
   "home_preorder",
+  "pressure_washing",
 ]);
 
 export const homeQuoteStatusEnum = pgEnum("home_quote_status", [

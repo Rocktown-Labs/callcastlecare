@@ -8,6 +8,12 @@ const mocks = vi.hoisted(() => ({
     STRIPE_SECRET_KEY: undefined as string | undefined,
     STRIPE_WEBHOOK_SECRET: "whsec_test",
   },
+  invoiceCreate: vi.fn(),
+  invoiceFinalize: vi.fn(),
+  invoiceItemCreate: vi.fn(),
+  invoiceRetrieve: vi.fn(),
+  invoiceSend: vi.fn(),
+  invoiceVoid: vi.fn(),
 }));
 
 vi.mock("@callcastlecare/env/server", () => ({
@@ -21,6 +27,16 @@ vi.mock("stripe", () => ({
         sessions: {
           create: mocks.checkoutCreate,
         },
+      };
+      invoiceItems = {
+        create: mocks.invoiceItemCreate,
+      };
+      invoices = {
+        create: mocks.invoiceCreate,
+        finalizeInvoice: mocks.invoiceFinalize,
+        retrieve: mocks.invoiceRetrieve,
+        sendInvoice: mocks.invoiceSend,
+        voidInvoice: mocks.invoiceVoid,
       };
       webhooks = {
         constructEvent: mocks.constructEvent,
@@ -47,6 +63,33 @@ describe("createStripeCheckoutSession", () => {
       },
       id: "evt_test_123",
       type: "checkout.session.completed",
+    });
+    mocks.invoiceCreate.mockResolvedValue({
+      hosted_invoice_url: null,
+      id: "in_draft_42",
+      status: "draft",
+    });
+    mocks.invoiceItemCreate.mockResolvedValue({ id: "ii_42" });
+    mocks.invoiceFinalize.mockResolvedValue({
+      hosted_invoice_url: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+      status: "open",
+    });
+    mocks.invoiceSend.mockResolvedValue({
+      hosted_invoice_url: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+      status: "open",
+    });
+    mocks.invoiceRetrieve.mockResolvedValue({
+      amount_due: 12_500,
+      hosted_invoice_url: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+      status: "draft",
+      total: 12_500,
+    });
+    mocks.invoiceVoid.mockResolvedValue({
+      id: "in_draft_42",
+      status: "void",
     });
   });
 
@@ -185,5 +228,194 @@ describe("createStripeCheckoutSession", () => {
       "t=1,v1=test",
       "whsec_test"
     );
+  });
+});
+
+describe("order balance invoices", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.env.NODE_ENV = "test";
+    mocks.env.STRIPE_SECRET_KEY = "sk_test_real_key";
+    mocks.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
+    mocks.invoiceCreate.mockResolvedValue({
+      hosted_invoice_url: null,
+      id: "in_draft_42",
+      status: "draft",
+    });
+    mocks.invoiceItemCreate.mockResolvedValue({ id: "ii_42" });
+    mocks.invoiceRetrieve.mockResolvedValue({
+      amount_due: 12_500,
+      hosted_invoice_url: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+      status: "draft",
+      total: 12_500,
+    });
+    mocks.invoiceFinalize.mockResolvedValue({
+      hosted_invoice_url: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+      status: "open",
+    });
+    mocks.invoiceSend.mockResolvedValue({
+      hosted_invoice_url: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+      status: "open",
+    });
+    mocks.invoiceVoid.mockResolvedValue({ id: "in_draft_42", status: "void" });
+  });
+
+  it("creates the draft first with pending items excluded and attaches the item to it", async () => {
+    const { createAndSendOrderBalanceInvoice } =
+      await import("./stripe-payments");
+
+    const invoice = await createAndSendOrderBalanceInvoice({
+      amountCents: 12_500,
+      description: "CastleCare remaining balance for Order #42",
+      metadata: { customerId: "7" },
+      orderId: 42,
+      stripeCustomerId: "cus_7",
+    });
+
+    expect(invoice).toEqual({
+      hostedInvoiceUrl: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+    });
+    expect(mocks.invoiceCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auto_advance: false,
+        collection_method: "send_invoice",
+        customer: "cus_7",
+        metadata: {
+          customerId: "7",
+          orderId: "42",
+          type: "order_remaining_balance",
+        },
+        pending_invoice_items_behavior: "exclude",
+      }),
+      expect.objectContaining({ idempotencyKey: expect.any(String) })
+    );
+    expect(mocks.invoiceItemCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amount: 12_500,
+        customer: "cus_7",
+        invoice: "in_draft_42",
+      }),
+      expect.objectContaining({ idempotencyKey: expect.any(String) })
+    );
+    expect(mocks.invoiceCreate.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.invoiceItemCreate.mock.invocationCallOrder[0] ?? 0
+    );
+    expect(mocks.invoiceItemCreate.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.invoiceFinalize.mock.invocationCallOrder[0] ?? 0
+    );
+    expect(mocks.invoiceFinalize).toHaveBeenCalledWith(
+      "in_draft_42",
+      {},
+      expect.objectContaining({ idempotencyKey: expect.any(String) })
+    );
+    expect(mocks.invoiceSend).toHaveBeenCalledWith(
+      "in_draft_42",
+      {},
+      expect.objectContaining({ idempotencyKey: expect.any(String) })
+    );
+  });
+
+  it("skips finalize on retry when the draft is already open, then sends the same invoice", async () => {
+    mocks.invoiceRetrieve.mockResolvedValue({
+      amount_due: 12_500,
+      hosted_invoice_url: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+      status: "open",
+      total: 12_500,
+    });
+    const { createAndSendOrderBalanceInvoice } =
+      await import("./stripe-payments");
+
+    const invoice = await createAndSendOrderBalanceInvoice({
+      amountCents: 12_500,
+      description: "CastleCare remaining balance for Order #42",
+      idempotencyScope: "in_previous",
+      metadata: { customerId: "7" },
+      orderId: 42,
+      stripeCustomerId: "cus_7",
+    });
+
+    expect(invoice.id).toBe("in_draft_42");
+    expect(mocks.invoiceFinalize).not.toHaveBeenCalled();
+    expect(mocks.invoiceSend).toHaveBeenCalledWith(
+      "in_draft_42",
+      {},
+      expect.anything()
+    );
+    expect(mocks.invoiceCreate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        idempotencyKey: expect.stringContaining("in_previous"),
+      })
+    );
+  });
+
+  it("retrieves invoice status and amount, returning null when missing", async () => {
+    const { retrieveStripeBalanceInvoice } = await import("./stripe-payments");
+
+    const openInvoice = await retrieveStripeBalanceInvoice("in_42");
+    expect(openInvoice).toEqual({
+      amountDueCents: 12_500,
+      hostedInvoiceUrl: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+      status: "draft",
+    });
+
+    mocks.invoiceRetrieve.mockRejectedValue(
+      Object.assign(new Error("No such invoice"), {
+        code: "resource_missing",
+        statusCode: 404,
+      })
+    );
+    await expect(
+      retrieveStripeBalanceInvoice("in_missing")
+    ).resolves.toBeNull();
+  });
+
+  it("resends and voids an existing invoice without creating another charge", async () => {
+    const { resendStripeBalanceInvoice, voidStripeBalanceInvoice } =
+      await import("./stripe-payments");
+
+    const resent = await resendStripeBalanceInvoice({
+      amountDueCents: 12_500,
+      hostedInvoiceUrl: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+      status: "open",
+    });
+    expect(resent).toEqual({
+      hostedInvoiceUrl: "https://invoice.stripe.test/in_draft_42",
+      id: "in_draft_42",
+    });
+    expect(mocks.invoiceSend).toHaveBeenCalledWith("in_draft_42", {});
+    expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+    expect(mocks.invoiceItemCreate).not.toHaveBeenCalled();
+
+    await voidStripeBalanceInvoice("in_draft_42");
+    expect(mocks.invoiceVoid).toHaveBeenCalledWith("in_draft_42");
+    expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+  });
+
+  it("finalizes and sends a reused draft invoice without creating a new draft", async () => {
+    const { resendStripeBalanceInvoice } = await import("./stripe-payments");
+
+    await resendStripeBalanceInvoice({
+      amountDueCents: 12_500,
+      hostedInvoiceUrl: null,
+      id: "in_draft_42",
+      status: "draft",
+    });
+
+    expect(mocks.invoiceFinalize).toHaveBeenCalledWith(
+      "in_draft_42",
+      {},
+      expect.objectContaining({ idempotencyKey: expect.any(String) })
+    );
+    expect(mocks.invoiceSend).toHaveBeenCalledWith("in_draft_42", {});
+    expect(mocks.invoiceCreate).not.toHaveBeenCalled();
+    expect(mocks.invoiceItemCreate).not.toHaveBeenCalled();
   });
 });
