@@ -132,10 +132,10 @@ describe("draft validation", () => {
     expect(errors["pw.spigot"]).toMatch(/call or text/iu);
   });
 
-  it("does not accept gravel as a surface", () => {
+  it("does not accept dirt as a surface", () => {
     const draft = parsePressureWashingDraft({
       ...completeDrivewayDraft(),
-      driveway: { ...completeDrivewayDraft().driveway, surface: "gravel" },
+      driveway: { ...completeDrivewayDraft().driveway, surface: "dirt" },
     });
     expect(draft.driveway.surface).toBe("");
     expect(getPressureWashingDetailErrors(draft)["pw.surface"]).toBeTruthy();

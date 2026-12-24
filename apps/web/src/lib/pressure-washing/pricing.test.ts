@@ -79,7 +79,7 @@ describe("house soft wash tiers", () => {
     [2200, "standard", 32_900],
     [2201, "large", 42_900],
     [3000, "large", 42_900],
-    [3001, "custom", 5000],
+    [3001, "custom", 7500],
   ] as const)("1 story %i sq ft is %s", (sqft, tier, cents) => {
     expect(getHouseTier(sqft, "1")).toBe(tier);
     const quote = houseQuote(sqft, "1");
@@ -94,7 +94,7 @@ describe("house soft wash tiers", () => {
     [2001, "large", 42_900],
     [2200, "large", 42_900],
     [3000, "large", 42_900],
-    [3001, "custom", 5000],
+    [3001, "custom", 7500],
   ] as const)("2 story %i sq ft is %s", (sqft, tier, cents) => {
     expect(getHouseTier(sqft, "2")).toBe(tier);
     expect(houseQuote(sqft, "2")?.planCents).toBe(cents);

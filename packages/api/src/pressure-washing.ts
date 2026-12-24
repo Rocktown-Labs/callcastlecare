@@ -1,7 +1,7 @@
 import { STANDARD_DEPOSIT_CENTS } from "./pricing";
 
 /**
- * CastleCare Pressure Washing pricing (prototype).
+ * CastleCare Pressure Washing pricing.
  *
  * Every amount is integer cents. Fixed tiers are prices, not estimates.
  * Only the custom path is a quote, and it charges the standard deposit today.
@@ -19,7 +19,6 @@ export type PressureWashingSizeTier =
   (typeof PRESSURE_WASHING_SIZE_TIERS)[number];
 export type PressureWashingTier = PressureWashingSizeTier | "custom";
 
-/** Gravel is intentionally not offered. */
 export const DRIVEWAY_SURFACES = ["concrete", "asphalt", "pavers"] as const;
 export type DrivewaySurface = (typeof DRIVEWAY_SURFACES)[number];
 
@@ -112,13 +111,25 @@ export const PRESSURE_WASHING_PLAN_PRICES = {
   "curb-reset-standard": DRIVEWAY_TIER_CENTS.standard,
   "full-castle-exterior-custom": PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS,
   "full-castle-exterior-large-large": SAME_SIZE_PACKAGE_CENTS.large,
-  "full-castle-exterior-large-small": 44_900,
-  "full-castle-exterior-large-standard": 51_700,
-  "full-castle-exterior-small-large": 49_100,
+  "full-castle-exterior-large-small": getMixedPackageCents("large", "small"),
+  "full-castle-exterior-large-standard": getMixedPackageCents(
+    "large",
+    "standard"
+  ),
+  "full-castle-exterior-small-large": getMixedPackageCents("small", "large"),
   "full-castle-exterior-small-small": SAME_SIZE_PACKAGE_CENTS.small,
-  "full-castle-exterior-small-standard": 40_600,
-  "full-castle-exterior-standard-large": 53_400,
-  "full-castle-exterior-standard-small": 38_100,
+  "full-castle-exterior-small-standard": getMixedPackageCents(
+    "small",
+    "standard"
+  ),
+  "full-castle-exterior-standard-large": getMixedPackageCents(
+    "standard",
+    "large"
+  ),
+  "full-castle-exterior-standard-small": getMixedPackageCents(
+    "standard",
+    "small"
+  ),
   "full-castle-exterior-standard-standard": SAME_SIZE_PACKAGE_CENTS.standard,
   "house-refresh-custom": PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS,
   "house-refresh-large": HOUSE_TIER_CENTS.large,
@@ -127,6 +138,12 @@ export const PRESSURE_WASHING_PLAN_PRICES = {
 } as const;
 
 export type PressureWashingPlanId = keyof typeof PRESSURE_WASHING_PLAN_PRICES;
+
+export const PRESSURE_WASHING_PLAN_NAMES = {
+  curbReset: "Curb Reset",
+  fullCastleExterior: "Full Castle Exterior",
+  houseRefresh: "House Refresh",
+} as const;
 
 const tierLabels = {
   custom: "Custom",
@@ -138,19 +155,19 @@ const tierLabels = {
 export const getPressureWashingPlanLabel = (planId: PressureWashingPlanId) => {
   if (planId.startsWith("curb-reset-")) {
     const tier = planId.replace("curb-reset-", "") as PressureWashingTier;
-    return `Curb Reset ${tierLabels[tier]}`;
+    return `${PRESSURE_WASHING_PLAN_NAMES.curbReset} ${tierLabels[tier]}`;
   }
   if (planId.startsWith("house-refresh-")) {
     const tier = planId.replace("house-refresh-", "") as PressureWashingTier;
-    return `House Refresh ${tierLabels[tier]}`;
+    return `${PRESSURE_WASHING_PLAN_NAMES.houseRefresh} ${tierLabels[tier]}`;
   }
   const [drivewayTier, houseTier] = planId
     .replace("full-castle-exterior-", "")
     .split("-") as [PressureWashingTier, PressureWashingTier | undefined];
   if (!houseTier || houseTier === drivewayTier) {
-    return `Full Castle Exterior ${tierLabels[drivewayTier]}`;
+    return `${PRESSURE_WASHING_PLAN_NAMES.fullCastleExterior} ${tierLabels[drivewayTier]}`;
   }
-  return `Full Castle Exterior (${tierLabels[drivewayTier]} driveway, ${tierLabels[houseTier]} house)`;
+  return `${PRESSURE_WASHING_PLAN_NAMES.fullCastleExterior} (${tierLabels[drivewayTier]} driveway, ${tierLabels[houseTier]} house)`;
 };
 
 /** Driveway sq ft tiers: <=400 Small, 401-700 Standard, 701-1000 Large, >1000 Custom. */
@@ -194,10 +211,13 @@ export const getHouseTier = (
   return "large";
 };
 
-export const getPatioAddOnCents = (patioSqft: number) =>
-  PATIO_BASE_CENTS +
-  Math.max(0, Math.round(patioSqft) - PATIO_INCLUDED_SQFT) *
-    PATIO_EXTRA_CENTS_PER_SQFT;
+export const getPatioAddOnCents = (patioSqft: number) => {
+  const safeSqft = Number.isFinite(patioSqft) ? Math.round(patioSqft) : 0;
+  return (
+    PATIO_BASE_CENTS +
+    Math.max(0, safeSqft - PATIO_INCLUDED_SQFT) * PATIO_EXTRA_CENTS_PER_SQFT
+  );
+};
 
 export const getPressureWashingPlanId = (
   scope: PressureWashingScope,
@@ -266,7 +286,11 @@ export interface PressureWashingQuote {
 const resolveDrivewayTier = (
   driveway: PressureWashingQuoteInput["driveway"]
 ): PressureWashingTier | null => {
-  if (driveway.measuredSqft !== null && driveway.measuredSqft > 0) {
+  if (
+    driveway.measuredSqft !== null &&
+    Number.isFinite(driveway.measuredSqft) &&
+    driveway.measuredSqft > 0
+  ) {
     return getDrivewayTierForSqft(driveway.measuredSqft);
   }
   return driveway.preset ? DRIVEWAY_PRESET_TIERS[driveway.preset] : null;
@@ -299,12 +323,21 @@ const formatDollars = (cents: number) =>
 const MIXED_PACKAGE_MULTIPLIER =
   (100 - FULL_CASTLE_MIXED_DISCOUNT_PERCENT) / 100;
 
+/** Single source of truth for which sides of the property a scope covers. */
+export const pressureWashingScopeIncludesDriveway = (
+  scope: PressureWashingScope
+) => scope !== "house";
+
+export const pressureWashingScopeIncludesHouse = (
+  scope: PressureWashingScope
+) => scope !== "driveway";
+
 // eslint-disable-next-line complexity -- Flat pricing rules read better in one place than split across helpers.
 export const calculatePressureWashingQuote = (
   input: PressureWashingQuoteInput
 ): PressureWashingQuote | null => {
-  const includesDriveway = input.scope !== "house";
-  const includesHouse = input.scope !== "driveway";
+  const includesDriveway = pressureWashingScopeIncludesDriveway(input.scope);
+  const includesHouse = pressureWashingScopeIncludesHouse(input.scope);
   const drivewayTier = includesDriveway
     ? resolveDrivewayTier(input.driveway)
     : null;
@@ -338,7 +371,9 @@ export const calculatePressureWashingQuote = (
 
   const addOns: PressureWashingAddOn[] = [];
   if (input.addOns.patio) {
-    const patioSqft = Math.max(0, Math.round(input.addOns.patioSqft));
+    const patioSqft = Number.isFinite(input.addOns.patioSqft)
+      ? Math.max(0, Math.round(input.addOns.patioSqft))
+      : 0;
     addOns.push({
       cents: getPatioAddOnCents(patioSqft),
       id: "patio",

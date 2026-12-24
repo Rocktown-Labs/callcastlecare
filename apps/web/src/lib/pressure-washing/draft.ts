@@ -5,6 +5,8 @@ import {
   DRIVEWAY_SURFACES,
   HOUSE_STORIES,
   PRESSURE_WASHING_SCOPES,
+  pressureWashingScopeIncludesDriveway,
+  pressureWashingScopeIncludesHouse,
   SIDING_TYPES,
 } from "@callcastlecare/api";
 import type { PressureWashingQuote } from "@callcastlecare/api";
@@ -34,41 +36,87 @@ export const prepChecklistItems = [
 ] as const;
 
 export const MAX_PRESSURE_WASHING_PHOTOS = 12;
+export const MAX_PRESSURE_WASHING_POLYGON_VERTICES = 40;
+/** Every pressure washing validation key starts with this prefix. */
+export const PRESSURE_WASHING_ERROR_PREFIX = "pw.";
 
-export type PrepChecklistId = (typeof prepChecklistItems)[number]["id"];
+const emptyAddOns = { gutterBrightening: false, patio: false, patioSqft: "" };
+const emptyDriveway = {
+  carsWillBeMoved: false,
+  heavyStains: "" as const,
+  polygon: [],
+  preset: "" as const,
+  surface: "" as const,
+};
+const emptyHouse = {
+  homeSqft: "",
+  prefillSource: "" as const,
+  sidingType: "" as const,
+  stories: "" as const,
+};
+const emptyPrep = {
+  carsMoved: false,
+  gatesUnlocked: false,
+  petsInside: false,
+  windowsClosed: false,
+};
+
+export const isPressureWashingErrorKey = (key: string) =>
+  key.startsWith(PRESSURE_WASHING_ERROR_PREFIX);
 
 export const pressureWashingDraftSchema = z.object({
-  addOns: z.object({
-    gutterBrightening: z.boolean().catch(false),
-    patio: z.boolean().catch(false),
-    patioSqft: z.string().catch(""),
-  }),
+  addOns: z
+    .object({
+      gutterBrightening: z.boolean().catch(false),
+      patio: z.boolean().catch(false),
+      patioSqft: z.string().catch(""),
+    })
+    .catch(emptyAddOns),
   /** Address point the draft was last used for. Moving it resets address-specific data. */
   addressPoint: latLngSchema.nullable().catch(null),
-  driveway: z.object({
-    carsWillBeMoved: z.boolean().catch(false),
-    heavyStains: emptyable(["yes", "no"] as const).catch(""),
-    polygon: z.array(latLngSchema).max(40).catch([]),
-    preset: emptyable(DRIVEWAY_PRESETS).catch(""),
-    surface: emptyable(DRIVEWAY_SURFACES).catch(""),
-  }),
-  house: z.object({
-    homeSqft: z.string().catch(""),
-    prefillSource: emptyable(["rentcast", "manual"] as const).catch(""),
-    sidingType: emptyable(SIDING_TYPES).catch(""),
-    stories: emptyable(HOUSE_STORIES).catch(""),
-  }),
-  /** Photo ids + names only. File bytes stay in memory (see photo-store.ts). */
+  driveway: z
+    .object({
+      carsWillBeMoved: z.boolean().catch(false),
+      heavyStains: emptyable(["yes", "no"] as const).catch(""),
+      polygon: z
+        .array(latLngSchema)
+        .max(MAX_PRESSURE_WASHING_POLYGON_VERTICES)
+        .catch([]),
+      preset: emptyable(DRIVEWAY_PRESETS).catch(""),
+      surface: emptyable(DRIVEWAY_SURFACES).catch(""),
+    })
+    .catch(emptyDriveway),
+  house: z
+    .object({
+      homeSqft: z.string().catch(""),
+      prefillSource: emptyable(["rentcast", "manual"] as const).catch(""),
+      sidingType: emptyable(SIDING_TYPES).catch(""),
+      stories: emptyable(HOUSE_STORIES).catch(""),
+    })
+    .catch(emptyHouse),
+  /**
+   * Photo ids + names plus uploaded R2 metadata. File bytes stay in memory for
+   * previews (see photo-store.ts); uploaded metadata survives reloads.
+   */
   photos: z
-    .array(z.object({ id: z.string(), name: z.string() }))
+    .array(
+      z.object({
+        id: z.string(),
+        mediaAssetId: z.number().int().positive().nullish().catch(null),
+        name: z.string(),
+        storagePath: z.string().nullish().catch(null),
+      })
+    )
     .max(MAX_PRESSURE_WASHING_PHOTOS)
     .catch([]),
-  prep: z.object({
-    carsMoved: z.boolean().catch(false),
-    gatesUnlocked: z.boolean().catch(false),
-    petsInside: z.boolean().catch(false),
-    windowsClosed: z.boolean().catch(false),
-  }),
+  prep: z
+    .object({
+      carsMoved: z.boolean().catch(false),
+      gatesUnlocked: z.boolean().catch(false),
+      petsInside: z.boolean().catch(false),
+      windowsClosed: z.boolean().catch(false),
+    })
+    .catch(emptyPrep),
   scope: emptyable(PRESSURE_WASHING_SCOPES).catch(""),
   spigot: emptyable(["yes", "no"] as const).catch(""),
 });
@@ -76,23 +124,12 @@ export const pressureWashingDraftSchema = z.object({
 export type PressureWashingDraft = z.infer<typeof pressureWashingDraftSchema>;
 
 export const createEmptyPressureWashingDraft = (): PressureWashingDraft => ({
-  addOns: { gutterBrightening: false, patio: false, patioSqft: "" },
+  addOns: { ...emptyAddOns },
   addressPoint: null,
-  driveway: {
-    carsWillBeMoved: false,
-    heavyStains: "",
-    polygon: [],
-    preset: "",
-    surface: "",
-  },
-  house: { homeSqft: "", prefillSource: "", sidingType: "", stories: "" },
+  driveway: { ...emptyDriveway, polygon: [] },
+  house: { ...emptyHouse },
   photos: [],
-  prep: {
-    carsMoved: false,
-    gatesUnlocked: false,
-    petsInside: false,
-    windowsClosed: false,
-  },
+  prep: { ...emptyPrep },
   scope: "",
   spigot: "",
 });
@@ -177,10 +214,10 @@ export const getPressureWashingQuote = (
 };
 
 export const includesDriveway = (draft: PressureWashingDraft) =>
-  draft.scope === "driveway" || draft.scope === "both";
+  draft.scope !== "" && pressureWashingScopeIncludesDriveway(draft.scope);
 
 export const includesHouse = (draft: PressureWashingDraft) =>
-  draft.scope === "house" || draft.scope === "both";
+  draft.scope !== "" && pressureWashingScopeIncludesHouse(draft.scope);
 
 /** True when RentCast returned real home size data (not a fallback). */
 export const hasPropertyRecord = (property: PropertyEstimate | null) =>
@@ -209,18 +246,23 @@ export const syncPressureWashingAddress = (
     return draft;
   }
   const { polygon } = draft.driveway;
-  const polygonIsElsewhere =
-    polygon.length > 0 &&
-    distanceMeters(polygonCenter(polygon), point) > POLYGON_MAX_DISTANCE_METERS;
-  const addressMoved =
-    draft.addressPoint !== null &&
-    distanceMeters(draft.addressPoint, point) > ADDRESS_MOVE_METERS;
   const samePoint =
     draft.addressPoint?.lat === point.lat &&
     draft.addressPoint?.lng === point.lng;
-  if (samePoint && !polygonIsElsewhere) {
+  if (samePoint) {
     return draft;
   }
+  const addressMoved =
+    draft.addressPoint !== null &&
+    distanceMeters(draft.addressPoint, point) > ADDRESS_MOVE_METERS;
+  // Moving to a different property drops the old outline. If no address was
+  // recorded yet, only drop an outline clearly drawn around another place.
+  const polygonIsElsewhere =
+    polygon.length > 0 &&
+    (addressMoved ||
+      (draft.addressPoint === null &&
+        distanceMeters(polygonCenter(polygon), point) >
+          POLYGON_MAX_DISTANCE_METERS));
   const clearPrefill = addressMoved && draft.house.prefillSource === "rentcast";
   return {
     ...draft,
@@ -266,7 +308,12 @@ export const applyPropertyPrefill = (
   }
   return {
     ...draft,
-    house: { ...nextHouse, prefillSource: "rentcast" },
+    house: {
+      ...nextHouse,
+      // Keep "manual" so a later address change never wipes a typed value.
+      prefillSource:
+        draft.house.prefillSource === "manual" ? "manual" : "rentcast",
+    },
   };
 };
 

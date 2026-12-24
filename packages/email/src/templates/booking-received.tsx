@@ -12,6 +12,7 @@ export interface BookingReceivedEmailProps {
   depositCents: number;
   orderLabel?: string;
   paymentChoice: string;
+  remainingBalanceCents?: number;
   services: string[];
   totalCents: number;
 }
@@ -25,6 +26,7 @@ export const BookingReceivedEmail = Object.assign(
     depositCents = 0,
     orderLabel,
     paymentChoice = "Payment choice pending",
+    remainingBalanceCents = 0,
     services = [],
     totalCents = 0,
   }: BookingReceivedEmailProps) => (
@@ -49,7 +51,11 @@ export const BookingReceivedEmail = Object.assign(
           <InfoRow label="Appointment window" value={appointmentWindow} />
           <InfoRow label="Payment choice" value={paymentChoice} />
           <InfoRow label="Estimated total" value={formatCents(totalCents)} />
-          <InfoRow label="Deposit" value={formatCents(depositCents)} />
+          <InfoRow label="Paid today" value={formatCents(depositCents)} />
+          <InfoRow
+            label="Remaining balance"
+            value={formatCents(remainingBalanceCents)}
+          />
         </Section>
         {dashboardUrl ? (
           <Section className="pt-6">
@@ -67,7 +73,7 @@ export const BookingReceivedEmail = Object.assign(
       appointmentWindow: "Friday, August 7, 10:00 AM-12:00 PM",
       customerName: "Jordan",
       dashboardUrl: castleCareUrl("/dashboard/orders/1042"),
-      depositCents: 5000,
+      depositCents: 7500,
       paymentChoice: "Deposit today, invoice later",
       services: ["Groundskeeper Lawncare", "Royal Pane Window Washing"],
       totalCents: 18_500,

@@ -12,6 +12,7 @@ import {
   AERIAL_TILE_SIZE,
   getAerialTileUrl,
 } from "@/lib/pressure-washing/aerial-config";
+import { MAX_PRESSURE_WASHING_POLYGON_VERTICES } from "@/lib/pressure-washing/draft";
 import {
   latLngToWorldPixel,
   worldPixelToLatLng,
@@ -20,7 +21,6 @@ import type { LatLng, Point } from "@/lib/pressure-washing/geo";
 
 const MAP_HEIGHT = 300;
 const TAP_SLOP_PX = 8;
-const MAX_VERTICES = 40;
 
 type DragState =
   | { kind: "vertex"; index: number; pointerId: number }
@@ -100,6 +100,11 @@ const AerialDrawMapClient = ({
 }: AerialDrawMapProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
+  const dragPreviewRef = useRef<{ index: number; point: LatLng } | null>(null);
+  const [dragPreview, setDragPreview] = useState<{
+    index: number;
+    point: LatLng;
+  } | null>(null);
   const [width, setWidth] = useState(360);
   const [zoom, setZoom] = useState(AERIAL_DEFAULT_ZOOM);
   const [viewCenter, setViewCenter] = useState<LatLng>(center);
@@ -164,6 +169,21 @@ const AerialDrawMapClient = ({
     return result;
   }, [displayTileSize, origin.x, origin.y, tileZoom, width]);
 
+  const updateTileStatus = (key: string, status: "error" | "loaded") => {
+    setTileStatus((current) => {
+      const visibleKeys = new Set(tiles.map((tile) => tile.key));
+      const next: Record<string, "error" | "loaded"> = {};
+      for (const existingKey of Object.keys(current)) {
+        const existingStatus = current[existingKey];
+        if (visibleKeys.has(existingKey) && existingStatus) {
+          next[existingKey] = existingStatus;
+        }
+      }
+      next[key] = status;
+      return next;
+    });
+  };
+
   // Only declare failure once every visible tile has errored. Tiles stay mounted so a
   // transient error can recover when the view changes.
   const imageryFailed =
@@ -177,14 +197,23 @@ const AerialDrawMapClient = ({
   const localToLatLng = (local: Point) =>
     worldPixelToLatLng({ x: origin.x + local.x, y: origin.y + local.y }, zoom);
 
+  const clearDrag = () => {
+    dragRef.current = null;
+    dragPreviewRef.current = null;
+    setDragPreview(null);
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
-    // Ignore a second finger while one drag is active (pinch on touch screens).
-    if (dragRef.current) {
+    // Ignore a second finger while one drag is active (pinch on touch screens)
+    // and ignore right/middle clicks so they do not drop a driveway corner.
+    if (dragRef.current || !event.isPrimary || event.button !== 0) {
       return;
     }
     const target = event.target as SVGElement;
     const { vertexIndex } = target.dataset;
-    event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
     if (vertexIndex !== undefined) {
       dragRef.current = {
         index: Number(vertexIndex),
@@ -209,9 +238,13 @@ const AerialDrawMapClient = ({
     }
     const local = eventToLocal(event);
     if (drag.kind === "vertex") {
-      const next = [...polygon];
-      next[drag.index] = localToLatLng(local);
-      onPolygonChange(next);
+      if (drag.index < 0 || drag.index >= polygon.length) {
+        clearDrag();
+        return;
+      }
+      const point = localToLatLng(local);
+      dragPreviewRef.current = { index: drag.index, point };
+      setDragPreview({ index: drag.index, point });
       return;
     }
     const dx = local.x - drag.start.x;
@@ -234,17 +267,42 @@ const AerialDrawMapClient = ({
       return;
     }
     dragRef.current = null;
-    if (
-      drag.kind !== "background" ||
-      drag.moved ||
-      polygon.length >= MAX_VERTICES
-    ) {
+    if (drag.kind === "vertex") {
+      const preview = dragPreviewRef.current;
+      dragPreviewRef.current = null;
+      setDragPreview(null);
+      if (
+        preview &&
+        preview.index === drag.index &&
+        preview.index >= 0 &&
+        preview.index < polygon.length
+      ) {
+        const previous = polygon[preview.index];
+        if (
+          previous &&
+          (previous.lat !== preview.point.lat ||
+            previous.lng !== preview.point.lng)
+        ) {
+          const next = [...polygon];
+          next[preview.index] = preview.point;
+          onPolygonChange(next);
+        }
+      }
+      return;
+    }
+    if (drag.moved || polygon.length >= MAX_PRESSURE_WASHING_POLYGON_VERTICES) {
       return;
     }
     onPolygonChange([...polygon, localToLatLng(eventToLocal(event))]);
   };
 
-  const screenPoints = polygon.map(toScreen);
+  const displayedPolygon =
+    dragPreview && dragPreview.index >= 0 && dragPreview.index < polygon.length
+      ? polygon.map((point, index) =>
+          index === dragPreview.index ? dragPreview.point : point
+        )
+      : polygon;
+  const screenPoints = displayedPolygon.map(toScreen);
   const pointsAttribute = screenPoints
     .map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`)
     .join(" ");
@@ -272,12 +330,8 @@ const AerialDrawMapClient = ({
             className="pointer-events-none absolute max-w-none select-none"
             draggable={false}
             key={tile.key}
-            onError={() =>
-              setTileStatus((current) => ({ ...current, [tile.key]: "error" }))
-            }
-            onLoad={() =>
-              setTileStatus((current) => ({ ...current, [tile.key]: "loaded" }))
-            }
+            onError={() => updateTileStatus(tile.key, "error")}
+            onLoad={() => updateTileStatus(tile.key, "loaded")}
             src={tile.url}
             style={{
               height: displayTileSize,
@@ -291,10 +345,10 @@ const AerialDrawMapClient = ({
         <svg
           aria-label="Driveway drawing area. Tap to add corners. Drag a corner to adjust. Drag the map to move it."
           className="absolute inset-0 size-full cursor-crosshair touch-none"
-          onPointerCancel={() => {
-            dragRef.current = null;
-          }}
+          onLostPointerCapture={clearDrag}
+          onPointerCancel={clearDrag}
           onPointerDown={handlePointerDown}
+          onPointerLeave={clearDrag}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           role="application"

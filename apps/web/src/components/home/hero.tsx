@@ -206,7 +206,9 @@ export default function HeroSection() {
                     type="button"
                   >
                     <Icon className="size-6" />
-                    <span className="text-center leading-tight">{name}</span>
+                    <span className="break-words text-center leading-tight">
+                      {name}
+                    </span>
                   </button>
                 );
               })}

@@ -4,6 +4,7 @@ import {
   stripeCatalogSyncRequestSchema,
   stripeIntegrationSyncRequestSchema,
 } from "@callcastlecare/api";
+import type { PressureWashingItemInput } from "@callcastlecare/api";
 import { and, db, desc, eq, inArray } from "@callcastlecare/db";
 import {
   addresses,
@@ -42,6 +43,7 @@ import {
   getCheckoutSettings,
   updateCheckoutSettings,
 } from "../lib/checkout-settings";
+import { resolvePressureWashingDetails } from "../lib/domain/checkout";
 import {
   createStripeClientOrThrow,
   ensureStripeWebhookEndpoints,
@@ -49,7 +51,14 @@ import {
   syncStripeCatalogItem,
   syncStripeCoupon,
 } from "../lib/integrations/stripe-catalog";
-import { getStripeMode } from "../lib/integrations/stripe-client";
+import {
+  getStripeMode,
+  isStripeMockMode,
+} from "../lib/integrations/stripe-client";
+import {
+  createAndSendOrderBalanceInvoice,
+  getOrCreateStripeCustomer,
+} from "../lib/integrations/stripe-payments";
 import { logger } from "../lib/logger";
 import { setOrderStatus } from "../lib/orders";
 import { publishOutboxEvent } from "../lib/outbox";
@@ -61,6 +70,7 @@ import {
   adminOrderDispatchRequestSchema,
   adminOrderNoteRequestSchema,
   adminRefundRequestSchema,
+  adminSendBalanceInvoiceRequestSchema,
   adminRouteCreateRequestSchema,
   adminRouteStatusRequestSchema,
   adminRouteStopRequestSchema,
@@ -1464,6 +1474,136 @@ export const adminRoutes = new Hono<AppEnv>()
     }
 
     return c.json({ detail }, 200);
+  })
+  // eslint-disable-next-line eslint/complexity -- Admin handler validates auth, body, order state, waiver math, and Stripe failures.
+  .post("/orders/:orderId/send-balance-invoice", async (c) => {
+    const adminError = requireAdmin(c);
+    if (adminError) {
+      return adminError;
+    }
+
+    const orderId = parsePositiveId(c.req.param("orderId"));
+    if (!orderId) {
+      return c.json({ error: "Invalid order id" }, 400);
+    }
+
+    const rawBody = await c.req.json().catch(() => ({}));
+    const parsed = adminSendBalanceInvoiceRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.flatten() }, 400);
+    }
+
+    const order = await db.query.orders.findFirst({
+      where: eq(orders.id, orderId),
+    });
+    if (!order) {
+      return c.json({ error: "Order not found" }, 404);
+    }
+
+    let { remainingBalanceCents } = order;
+    let { totalPriceCents } = order;
+    let { basePriceCents } = order;
+    let { serviceDetailsJson } = order;
+    const existingDetails =
+      order.serviceDetailsJson && typeof order.serviceDetailsJson === "object"
+        ? (order.serviceDetailsJson as Record<string, unknown>)
+        : null;
+
+    if (parsed.data.removeProvisionalStainFee) {
+      const pressureWashingDetails =
+        existingDetails as unknown as PressureWashingItemInput | null;
+      if (pressureWashingDetails?.heavyStainTreatment) {
+        const resolved = resolvePressureWashingDetails(pressureWashingDetails, {
+          removeProvisionalStainFee: true,
+        });
+        if (resolved) {
+          const previousSubtotalCents =
+            typeof existingDetails?.subtotalCents === "number"
+              ? existingDetails.subtotalCents
+              : resolved.quote.subtotalCents + 5000;
+          const waiverCents = Math.max(
+            0,
+            previousSubtotalCents - resolved.quote.subtotalCents
+          );
+          remainingBalanceCents = Math.max(
+            0,
+            remainingBalanceCents - waiverCents
+          );
+          totalPriceCents = Math.max(0, totalPriceCents - waiverCents);
+          basePriceCents = Math.max(0, basePriceCents - waiverCents);
+          serviceDetailsJson = resolved.metadata;
+        }
+      }
+    }
+
+    if (remainingBalanceCents <= 0) {
+      return c.json(
+        { error: "This order has no remaining balance to invoice." },
+        409
+      );
+    }
+
+    if (order.balanceStatus === "paid") {
+      return c.json({ error: "This order balance is already paid." }, 409);
+    }
+
+    const customer = await db.query.customers.findFirst({
+      where: eq(customers.id, order.customerId),
+    });
+    if (!customer) {
+      return c.json({ error: "Customer not found" }, 404);
+    }
+    const customerUser = await db.query.user.findFirst({
+      where: eq(authUsers.id, customer.userId),
+    });
+    let stripeCustomerId = customerUser?.stripeCustomerId ?? null;
+    if (!stripeCustomerId && !isStripeMockMode()) {
+      stripeCustomerId = await getOrCreateStripeCustomer({
+        email: customer.email,
+        name: `${customer.firstName} ${customer.lastName}`.trim(),
+        userId: customer.userId,
+      });
+    }
+    if (!stripeCustomerId && !isStripeMockMode()) {
+      return c.json({ error: "Unable to resolve Stripe customer." }, 502);
+    }
+
+    const invoice = await createAndSendOrderBalanceInvoice({
+      amountCents: remainingBalanceCents,
+      description: `CastleCare remaining balance for Order #${order.id}`,
+      metadata: {
+        checkoutSessionId: order.checkoutSessionId
+          ? String(order.checkoutSessionId)
+          : "",
+        customerId: String(order.customerId),
+      },
+      orderId: order.id,
+      stripeCustomerId: stripeCustomerId ?? `mock_customer_${customer.id}`,
+    });
+
+    const [updatedOrder] = await db
+      .update(orders)
+      .set({
+        balanceStatus: "invoiced",
+        basePriceCents,
+        remainingBalanceCents,
+        serviceDetailsJson,
+        stripeBalanceInvoiceId: invoice.id,
+        stripeBalanceInvoiceUrl: invoice.hostedInvoiceUrl,
+        totalPriceCents,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, order.id))
+      .returning();
+
+    return c.json(
+      {
+        invoice,
+        ok: true,
+        order: updatedOrder,
+      },
+      200
+    );
   })
   .post("/orders/:orderId/notes", async (c) => {
     const adminError = requireAdmin(c);

@@ -35,11 +35,11 @@ describe("computeCheckoutPreview", () => {
       ],
     });
 
-    expect(preview.subtotalCents).toBe(52_500);
+    expect(preview.subtotalCents).toBe(44_900);
     expect(preview.technologyFeeCents).toBe(500);
-    expect(preview.totalCents).toBe(53_000);
+    expect(preview.totalCents).toBe(45_400);
     expect(preview.lineItems[0]).toMatchObject({
-      basePriceCents: 52_500,
+      basePriceCents: 44_900,
       label: "Crown Estate Trio Medium",
       metadata: {
         comboServiceTypes: ["lawncare", "laundry", "window_washing"],
@@ -92,7 +92,7 @@ describe("computeCheckoutPreview", () => {
     });
 
     expect(preview.travelFeeCents).toBe(10_000);
-    expect(preview.totalCents).toBe(4000 + 500 + 10_000);
+    expect(preview.totalCents).toBe(7500 + 500 + 10_000);
   });
 
   it("includes technology fee line item and calculates totals properly with travel fees and tips", () => {

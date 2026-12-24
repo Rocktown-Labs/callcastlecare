@@ -131,14 +131,14 @@ describe("email rendering", () => {
         appointmentWindow: "Friday, August 7, 10:00 AM-12:00 PM",
         customerName: "Jordan",
         dashboardUrl: castleCareUrl("/dashboard/orders/1042"),
-        depositCents: 5000,
+        depositCents: 7500,
         orderLabel: "Order #1042",
         paymentChoice: "Deposit today, invoice later",
         services: ["Groundskeeper Lawncare"],
         totalCents: 18_500,
       }),
       renderPaymentReceiptEmail({
-        amountPaidCents: 5000,
+        amountPaidCents: 7500,
         customerName: "Jordan",
         dashboardUrl: castleCareUrl("/dashboard/orders/1042"),
         paymentChoice: "Deposit today, invoice later",
@@ -157,10 +157,10 @@ describe("email rendering", () => {
     expect(bookingReceived.text).toContain("BOOKING CONFIRMED (ORDER #1042)");
     expect(bookingReceived.text).toContain("Order #1042");
     expect(bookingReceived.text).toContain("1200 Main Street");
-    expect(bookingReceived.text).toContain("$50.00");
+    expect(bookingReceived.text).toContain("$75.00");
 
     expect(paymentReceipt.text).toContain("PAYMENT RECEIVED");
-    expect(paymentReceipt.text).toContain("$50.00");
+    expect(paymentReceipt.text).toContain("$75.00");
     expect(paymentReceipt.text).toContain("$135.00");
 
     expect(welcome.text).toContain("WELCOME TO CASTLECARE");

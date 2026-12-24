@@ -65,6 +65,26 @@ const mockFetch = () => {
     if (url.includes("/api/v1/checkout/settings")) {
       return Promise.resolve(Response.json({ allowCashCheckout: true }));
     }
+    if (url.includes("/api/v1/media/booking-upload")) {
+      return Promise.resolve(
+        Response.json({
+          mediaAssetId: 42,
+          ok: true,
+          storagePath:
+            "callcastlecare-media/quote-test/pressure_washing_intake/1-driveway.jpg",
+        })
+      );
+    }
+    if (url.includes("/api/v1/checkout/quote-request")) {
+      return Promise.resolve(Response.json({ saved: true }));
+    }
+    if (url.includes("/api/v1/checkout/confirm")) {
+      return Promise.resolve(
+        Response.json({
+          checkoutUrl: "https://checkout.stripe.test/session",
+        })
+      );
+    }
     return Promise.resolve(Response.json({ suggestions: [] }));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -88,9 +108,7 @@ const clickContinue = () => {
 };
 
 const confirm = () =>
-  fireEvent.click(
-    screen.getByRole("button", { name: /confirm prototype booking/iu })
-  );
+  fireEvent.click(screen.getByRole("button", { name: /^pay \$/iu }));
 
 const renderPressureWashingWizard = () =>
   render(
@@ -178,7 +196,7 @@ describe("BookingWizard with pressure washing", () => {
     ).toBeTruthy();
   });
 
-  it("persists the draft locally and never syncs it to the quote-request API", async () => {
+  it("persists the draft locally and syncs it to the quote-request API", async () => {
     const fetchMock = mockFetch();
     renderPressureWashingWizard();
     await goToDetails();
@@ -193,14 +211,21 @@ describe("BookingWizard with pressure washing", () => {
     });
 
     clickContinue();
-    await waitFor(() => {
-      expect(screen.queryByTestId("pressure-washing-configurator")).toBeNull();
-    });
+    expect(await screen.findByText("Choose products")).toBeTruthy();
 
-    expect(calledPaths(fetchMock)).not.toContain(
-      "/api/v1/checkout/quote-request"
-    );
+    expect(calledPaths(fetchMock)).toContain("/api/v1/checkout/quote-request");
     expect(calledPaths(fetchMock)).not.toContain("/api/v1/checkout/session");
+    const quoteCall = fetchMock.mock.calls.findLast(([input]) =>
+      requestUrl(input).includes("/api/v1/checkout/quote-request")
+    );
+    expect(quoteCall).toBeTruthy();
+    if (!quoteCall) {
+      throw new Error("Expected a quote-request call");
+    }
+    const body = JSON.parse(String((quoteCall[1] as RequestInit).body)) as {
+      payload?: { pressureWashing?: { scope?: string } };
+    };
+    expect(body.payload?.pressureWashing?.scope).toBe("driveway");
   });
 });
 
@@ -249,7 +274,7 @@ describe("BookingWizard pressure washing accordion", () => {
     clickContinue();
 
     expect(
-      screen.getByRole("button", {
+      await screen.findByRole("button", {
         name: /tell us about the pressure washing/iu,
       })
     ).toBeTruthy();
@@ -360,11 +385,10 @@ const walkToInvoice = async () => {
   await goToDetails();
   fillDrivewayDetails();
   clickContinue();
-  await waitFor(() => {
-    expect(screen.queryByTestId("pressure-washing-configurator")).toBeNull();
-  });
+  expect(await screen.findByText("Choose products")).toBeTruthy();
   // Products: the price comes from the configurator, so just continue.
   clickContinue();
+  expect(await screen.findByText("Subscription options")).toBeTruthy();
   // Plans: combos and subscriptions are hidden with pressure washing.
   clickContinue();
   return await screen.findByTestId("pressure-washing-invoice-note");
@@ -381,14 +405,12 @@ describe("BookingWizard pressure washing invoice", () => {
     mockFetch();
     await walkToInvoice();
     expect(
-      screen.getByRole("button", { name: /deposit now, invoice later/iu })
+      screen.getByRole("button", { name: /remaining balance/iu })
     ).toBeTruthy();
     expect(
       screen.getByRole("button", { name: /pay in full today/iu })
     ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: /deposit now, cash later/iu })
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /cash later/iu })).toBeNull();
   });
 
   it("offers cash later to returning customers", async () => {
@@ -397,23 +419,21 @@ describe("BookingWizard pressure washing invoice", () => {
     };
     mockFetch();
     await walkToInvoice();
-    expect(
-      screen.getByRole("button", { name: /deposit now, cash later/iu })
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: /cash later/iu })).toBeTruthy();
   });
 
-  it("needs a photo and the prep checklist, then confirms without a checkout call", async () => {
+  it("needs a photo and the prep checklist, then confirms through checkout with uploaded photos", async () => {
     const fetchMock = mockFetch();
     await walkToInvoice();
     fireEvent.click(
-      screen.getByRole("button", { name: /deposit now, invoice later/iu })
+      screen.getByRole("button", { name: /remaining balance/iu })
     );
     fireEvent.click(screen.getByRole("button", { name: /^none$/iu }));
     confirm();
     expect(
       await screen.findByText(/add at least 1 photo before you confirm/iu)
     ).toBeTruthy();
-    expect(screen.queryByTestId("prototype-booking-confirmation")).toBeNull();
+    expect(calledPaths(fetchMock)).not.toContain("/api/v1/checkout/confirm");
 
     fireEvent.click(screen.getByRole("button", { name: /back to details/iu }));
     await screen.findByTestId("pressure-washing-configurator");
@@ -434,20 +454,43 @@ describe("BookingWizard pressure washing invoice", () => {
       await screen.findByRole("button", { name: /remove driveway\.jpg/iu })
     ).toBeTruthy();
 
-    // Details, Products, Plans, then back on Invoice.
+    // Details uploads the photo, then Products, Plans, and back on Invoice.
     clickContinue();
+    expect(await screen.findByText("Choose products")).toBeTruthy();
     clickContinue();
+    expect(await screen.findByText("Subscription options")).toBeTruthy();
     clickContinue();
     await screen.findByTestId("pressure-washing-invoice-note");
+    expect(calledPaths(fetchMock)).toContain("/api/v1/media/booking-upload");
     confirm();
 
-    expect(
-      await screen.findByTestId("prototype-booking-confirmation")
-    ).toBeTruthy();
-    const paths = calledPaths(fetchMock);
-    expect(paths).not.toContain("/api/v1/checkout/quote-request");
-    expect(paths.some((path) => path.includes("/checkout/session"))).toBe(
-      false
+    await waitFor(() => {
+      expect(calledPaths(fetchMock)).toContain("/api/v1/checkout/confirm");
+    });
+    const confirmCall = fetchMock.mock.calls.find(([input]) =>
+      requestUrl(input).includes("/api/v1/checkout/confirm")
     );
+    expect(confirmCall).toBeTruthy();
+    if (!confirmCall) {
+      throw new Error("Expected a checkout confirm call");
+    }
+    const body = JSON.parse(String((confirmCall[1] as RequestInit).body)) as {
+      items?: {
+        itemKind?: string;
+        pressureWashing?: {
+          photoMediaIds?: number[];
+          photoPaths?: string[];
+          prepChecklistAccepted?: boolean;
+        };
+      }[];
+      paymentOption?: string;
+    };
+    expect(body.paymentOption).toBe("deposit_invoice");
+    expect(body.items?.[0]?.itemKind).toBe("pressure_washing");
+    expect(body.items?.[0]?.pressureWashing?.photoMediaIds).toEqual([42]);
+    expect(body.items?.[0]?.pressureWashing?.photoPaths).toEqual([
+      "callcastlecare-media/quote-test/pressure_washing_intake/1-driveway.jpg",
+    ]);
+    expect(body.items?.[0]?.pressureWashing?.prepChecklistAccepted).toBe(true);
   });
 });

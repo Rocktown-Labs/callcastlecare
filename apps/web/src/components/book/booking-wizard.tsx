@@ -2,6 +2,7 @@ import {
   CheckoutItemKind,
   COMBO_SUBSCRIPTION_PRICES,
   calculateWindowWashingQuote,
+  getCheckoutDepositCents,
   getLawncareLotTier,
   getLawncarePlanId,
   getScheduledWindowForSlot,
@@ -9,6 +10,7 @@ import {
   LAWNCARE_PLAN_PRICES,
   PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS,
   TECHNOLOGY_FEE_CENTS,
+  requiresUpfrontPayFull,
   WINDOW_WASHING_SUBSCRIPTION_PRICES,
 } from "@callcastlecare/api";
 import type { CheckoutPreviewItemInput } from "@callcastlecare/api";
@@ -53,10 +55,15 @@ import { authClient } from "@/lib/auth-client";
 import {
   applyPropertyPrefill,
   createEmptyPressureWashingDraft,
+  getMeasuredDrivewaySqft,
   getPressureWashingConfirmationErrors,
   getPressureWashingDetailErrors,
   getPressureWashingQuote,
+  includesHouse,
+  isPressureWashingErrorKey,
+  parsePressureWashingDraft,
   PRESSURE_WASHING_DRAFT_STORAGE_KEY,
+  prepChecklistItems,
   readStoredPressureWashingDraft,
   syncPressureWashingAddress,
   writeStoredPressureWashingDraft,
@@ -65,6 +72,9 @@ import type { PressureWashingDraft } from "@/lib/pressure-washing/draft";
 import {
   clearPressureWashingPhotos,
   countAvailablePressureWashingPhotos,
+  getPressureWashingPhotoFile,
+  getPressureWashingPhotoUpload,
+  uploadPressureWashingPhoto,
 } from "@/lib/pressure-washing/photo-store";
 import {
   bookingTimeSlots,
@@ -146,7 +156,8 @@ type ManualLotSizeId = (typeof manualLotSizeOptions)[number]["id"];
 const productsByService = {
   laundry: [
     {
-      description: "Wash and fold pickup for standard weekly laundry.",
+      description:
+        "Wash and fold pickup for standard weekly laundry. Extra load or bag +$50.",
       id: "royal-wash-basic",
       name: "Royal Wash",
       priceCents: LAUNDRY_PLAN_PRICES["royal-wash-basic"],
@@ -154,7 +165,7 @@ const productsByService = {
     },
     {
       description:
-        "Same-day wash and fold with bedding and heavier linens included.",
+        "Wash and fold with bedding included. Extra comforter +$25, extra load or bag +$50.",
       id: "royal-wash-bedding",
       name: "Royal Wash + Bedding",
       priceCents: LAUNDRY_PLAN_PRICES["royal-wash-deluxe"],
@@ -162,7 +173,7 @@ const productsByService = {
     },
     {
       description:
-        "Weekly pickup, wash, fold, and delivery with bedding included.",
+        "For a family of 3 to 4. Weekly pickup, wash, fold, and delivery with bedding included. Pause or skip for a credit, no rollover, no unlimited loads.",
       id: "royal-wash-supreme",
       name: "Royal Wash Supreme",
       priceCents: LAUNDRY_PLAN_PRICES["royal-wash-supreme"],
@@ -235,7 +246,7 @@ const productsByService = {
     },
     {
       description:
-        "Your $50 deposit covers an on-site visit to inspect the property and provide your custom quote.",
+        "Your $75 deposit covers an on-site visit to inspect the property and provide your custom quote.",
       id: "groundskeeper-custom-quote-deposit",
       name: "Groundskeeper Custom Quote Deposit",
       priceCents: LAWNCARE_PLAN_PRICES["groundskeeper-custom-quote-deposit"],
@@ -277,33 +288,26 @@ const productsByService = {
   ],
 } as const satisfies Record<ServiceId, readonly ProductOption[]>;
 
-const paymentOptions = [
-  {
-    description:
-      "Pay the $50 deposit today. We invoice the remaining balance around service completion.",
-    id: "deposit_invoice",
-    name: "Deposit now, invoice later",
-  },
-  {
-    description:
-      "Pay the deposit and remaining estimate together before the appointment.",
-    id: "pay_full",
-    name: "Pay in full today",
-  },
-  {
-    description:
-      "Pay the $50 deposit online and settle the rest in cash after service.",
-    id: "deposit_cash",
-    name: "Deposit now, cash later",
-  },
+const paymentOptionIds = [
+  "deposit_invoice",
+  "pay_full",
+  "deposit_cash",
 ] as const;
 
-const subscriptionPaymentOption = {
+type PaymentOptionId = (typeof paymentOptionIds)[number];
+
+interface PaymentOption {
+  description: string;
+  id: PaymentOptionId;
+  name: string;
+}
+
+const subscriptionPaymentOption: PaymentOption = {
   description:
     "Start the recurring plan now. Your first monthly plan charge is due today.",
   id: "pay_full",
   name: "Start subscription today",
-} as const;
+};
 
 const tallGrassFeeCents = 5000;
 const screenWashFeePerScreenCents = 250;
@@ -413,7 +417,6 @@ interface ProductOption {
   recurring: boolean;
 }
 
-type PaymentOptionId = (typeof paymentOptions)[number]["id"];
 type WizardStep = 0 | 1 | 2 | 3 | 4 | 5;
 type WizardStepKey = (typeof stepKeys)[number];
 
@@ -795,6 +798,9 @@ const getEligibleProductsForDraft = (
   serviceId: ServiceId
 ): readonly ProductOption[] => {
   if (serviceId === "pressure-washing") {
+    if (isSubscriptionOnlyMarket(draft)) {
+      return [];
+    }
     const product = getPressureWashingProduct(draft);
     return product ? [product] : [];
   }
@@ -1086,9 +1092,11 @@ const buildInitialDraft = (
     },
     date: props.initialDate || activeStoredDraft?.date || "",
     // Only a resumed booking restores pressure washing answers. A fresh visit
-    // from the Hero starts clean.
+    // from the Hero starts clean. Prefer the saved quote payload when present.
     pressureWashing: props.initialResumeDraft
-      ? readStoredPressureWashingDraft()
+      ? parsePressureWashingDraft(
+          activeStoredDraft?.pressureWashing ?? readStoredPressureWashingDraft()
+        )
       : createEmptyPressureWashingDraft(),
     serviceDetails: normalizeServiceDetails(initialDraft, activeStoredDraft),
     services: sortServiceIds(resolveInitialServices(props, activeStoredDraft)),
@@ -1158,18 +1166,16 @@ const fetchQuoteRequestDraft = async (trackingId: string) => {
   return payload.quoteRequest ?? null;
 };
 
-const getPaymentOptionsForServices = (
+const getPaymentOptionIdsForServices = (
   services: ServiceId[],
   allowCashCheckout = true
-) => {
-  const options =
+): PaymentOptionId[] => {
+  const ids: PaymentOptionId[] =
     services.length === 1 && services[0] === "laundry"
-      ? paymentOptions.filter((option) => option.id === "pay_full")
-      : paymentOptions;
+      ? ["pay_full"]
+      : [...paymentOptionIds];
 
-  return allowCashCheckout
-    ? options
-    : options.filter((option) => option.id !== "deposit_cash");
+  return allowCashCheckout ? ids : ids.filter((id) => id !== "deposit_cash");
 };
 
 const hasSubscriptionCheckout = (draft: BookingDraft) =>
@@ -1262,6 +1268,125 @@ const getComboPlanId = (draft: BookingDraft) => {
   return null;
 };
 
+type CheckoutServiceDetails = NonNullable<
+  CheckoutPreviewItemInput["serviceDetails"]
+>;
+type ScheduledCheckoutWindow = Pick<
+  CheckoutPreviewItemInput,
+  "scheduledEndAt" | "scheduledStartAt" | "timingType"
+>;
+
+const getPressureWashingCheckoutItems = (
+  draft: BookingDraft,
+  baseItem: ScheduledCheckoutWindow,
+  serviceDetails: CheckoutServiceDetails
+): CheckoutPreviewItemInput[] => {
+  const pw = draft.pressureWashing;
+  const quote = getPressureWashingDraftQuote(draft);
+  if (!quote || !pw.scope) {
+    return [];
+  }
+  const measuredSqft = getMeasuredDrivewaySqft(pw);
+  const houseSqft = Number(pw.house.homeSqft);
+  const photoMediaIds = pw.photos
+    .map((photo) => photo.mediaAssetId)
+    .filter((id): id is number => typeof id === "number");
+  const photoPaths = pw.photos
+    .map((photo) => photo.storagePath)
+    .filter((path): path is string => Boolean(path));
+  return [
+    {
+      ...baseItem,
+      isSubscription: false,
+      itemKind: CheckoutItemKind.PressureWashing,
+      planId: quote.planId,
+      pressureWashing: {
+        carsMovedConfirmed: pw.driveway.carsWillBeMoved,
+        drivewayPolygon:
+          pw.driveway.polygon.length >= 3 ? pw.driveway.polygon : undefined,
+        drivewayPreset: pw.driveway.preset || null,
+        drivewaySqft: measuredSqft,
+        drivewaySurface: pw.driveway.surface || null,
+        gutterBrightening: pw.addOns.gutterBrightening,
+        heavyStainTreatment: pw.driveway.heavyStains === "yes",
+        houseSiding: includesHouse(pw) ? pw.house.sidingType || null : null,
+        houseSqft:
+          includesHouse(pw) && Number.isFinite(houseSqft) && houseSqft > 0
+            ? houseSqft
+            : null,
+        houseStories:
+          includesHouse(pw) && pw.house.stories
+            ? (pw.house.stories as "1" | "2" | "3+")
+            : null,
+        patioSqft: pw.addOns.patio
+          ? Math.max(0, Math.round(Number(pw.addOns.patioSqft) || 0))
+          : null,
+        photoMediaIds,
+        photoPaths,
+        prepChecklistAccepted: prepChecklistItems.every(
+          ({ id }) => pw.prep[id]
+        ),
+        scope: pw.scope as "driveway" | "house" | "both",
+        spigotConfirmed: pw.spigot === "yes",
+      },
+      serviceDetails,
+      siteNotes: draft.siteNotes || undefined,
+    },
+  ];
+};
+
+const getWindowWashingCheckoutItem = (
+  draft: BookingDraft,
+  selectedProductId: string,
+  selectedProduct: ProductOption | undefined,
+  baseItem: ScheduledCheckoutWindow,
+  serviceDetails: CheckoutServiceDetails
+): CheckoutPreviewItemInput[] => {
+  const details = draft.serviceDetails["window-washing"];
+  return [
+    {
+      ...baseItem,
+      cleanScreens: details.washScreens,
+      isSubscription: selectedProduct?.recurring,
+      itemKind: CheckoutItemKind.WindowWashing,
+      packageType:
+        details.cleaningScope === "both"
+          ? ("FULL_SERVICE" as const)
+          : ("EXTERIOR_ONLY" as const),
+      paneCount: details.finalizeOnSite
+        ? undefined
+        : parsePositiveCount(details.windowEstimate) || undefined,
+      planId: selectedProductId,
+      propertyType: "residential" as const,
+      serviceDetails: { window_washing: serviceDetails.window_washing },
+      siteNotes: draft.siteNotes || undefined,
+      stories: Number(details.stories) || 1,
+    },
+  ];
+};
+
+const getPressureWashingInvoiceNote = ({
+  depositCents,
+  estimatedTotalCents,
+  isCustom,
+  remainingBalanceAfterCents,
+  shouldChargeFullAmountToday,
+}: {
+  depositCents: number;
+  estimatedTotalCents: number;
+  isCustom: boolean;
+  remainingBalanceAfterCents: number;
+  shouldChargeFullAmountToday: boolean;
+}) => {
+  if (isCustom) {
+    return `Custom quote. You pay the ${formatCents(PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS)} deposit today. We confirm the final price from your photos before invoicing the balance.`;
+  }
+  if (shouldChargeFullAmountToday) {
+    return `Fixed price for the size you chose. You are paying ${formatCents(estimatedTotalCents)} today. We confirm size and stain treatment from your photos.`;
+  }
+  return `Fixed price for the size you chose. You pay the ${formatCents(depositCents)} deposit today and the remaining ${formatCents(remainingBalanceAfterCents)} after service. We confirm size and stain treatment from your photos before the final invoice.`;
+};
+
 const getCheckoutItems = (draft: BookingDraft): CheckoutPreviewItemInput[] => {
   const serviceDetails = {
     laundry: {
@@ -1301,11 +1426,15 @@ const getCheckoutItems = (draft: BookingDraft): CheckoutPreviewItemInput[] => {
   }
 
   return draft.services.flatMap((serviceId): CheckoutPreviewItemInput[] => {
-    // PRODUCTION BLOCKER: pressure washing has no checkoutItemKindEnum value yet,
-    // so it never reaches /api/v1/checkout/confirm in this prototype.
+    const baseItem = {
+      ...scheduledWindow,
+      timingType: "scheduled" as const,
+    };
+
     if (serviceId === "pressure-washing") {
-      return [];
+      return getPressureWashingCheckoutItems(draft, baseItem, serviceDetails);
     }
+
     const selectedProductId = draft.products[serviceId];
     if (!selectedProductId) {
       return [];
@@ -1314,33 +1443,15 @@ const getCheckoutItems = (draft: BookingDraft): CheckoutPreviewItemInput[] => {
     const selectedProduct = (
       productsByService[serviceId] as readonly ProductOption[]
     ).find((product) => product.id === selectedProductId);
-    const baseItem = {
-      ...scheduledWindow,
-      timingType: "scheduled" as const,
-    };
 
     if (serviceId === "window-washing") {
-      const details = draft.serviceDetails["window-washing"];
-      return [
-        {
-          ...baseItem,
-          cleanScreens: details.washScreens,
-          isSubscription: selectedProduct?.recurring,
-          itemKind: CheckoutItemKind.WindowWashing,
-          packageType:
-            details.cleaningScope === "both"
-              ? ("FULL_SERVICE" as const)
-              : ("EXTERIOR_ONLY" as const),
-          paneCount: details.finalizeOnSite
-            ? undefined
-            : parsePositiveCount(details.windowEstimate) || undefined,
-          planId: selectedProductId,
-          propertyType: "residential" as const,
-          serviceDetails: { window_washing: serviceDetails.window_washing },
-          siteNotes: draft.siteNotes || undefined,
-          stories: Number(details.stories) || 1,
-        },
-      ];
+      return getWindowWashingCheckoutItem(
+        draft,
+        selectedProductId,
+        selectedProduct,
+        baseItem,
+        serviceDetails
+      );
     }
 
     return [
@@ -1362,31 +1473,196 @@ const getCheckoutItems = (draft: BookingDraft): CheckoutPreviewItemInput[] => {
   });
 };
 
+const getDraftCheckoutTotalCents = (draft: BookingDraft) => {
+  let addOnTotalCents = 0;
+  for (const addOn of getQuoteAddOns(draft)) {
+    addOnTotalCents += addOn.priceCents;
+  }
+  const servicesSubtotalCents = hasSubscriptionCheckout(draft)
+    ? (getSubscriptionPriceCents(draft) ?? 0)
+    : selectedProductTotal(draft) + addOnTotalCents;
+  const travelFeeCents = draft.travel?.feeCents ?? 0;
+  const tipAmountCents =
+    getDraftTipAmountCents(draft, servicesSubtotalCents) ?? 0;
+  return (
+    servicesSubtotalCents +
+    TECHNOLOGY_FEE_CENTS +
+    travelFeeCents +
+    tipAmountCents
+  );
+};
+
 const getPaymentOptionsForDraft = (
   draft: BookingDraft,
   allowCashCheckout = true,
   isReturningCustomer = false
-) => {
+): PaymentOption[] => {
   if (hasSubscriptionCheckout(draft) || hasSelectedRecurringProduct(draft)) {
     return [subscriptionPaymentOption];
   }
 
-  if (hasPressureWashing(draft)) {
-    const quote = getPressureWashingDraftQuote(draft);
-    return paymentOptions.filter((option) => {
-      if (option.id === "deposit_cash") {
-        // Cash balance is for returning customers only.
-        return allowCashCheckout && isReturningCustomer;
-      }
-      if (option.id === "pay_full") {
-        // Custom quotes are deposit only.
-        return !quote?.isCustom;
-      }
-      return true;
-    });
+  const totalCents = getDraftCheckoutTotalCents(draft);
+  const depositCents = getCheckoutDepositCents(totalCents);
+  const remainingCents = Math.max(0, totalCents - depositCents);
+  const pressureWashingQuote = getPressureWashingDraftQuote(draft);
+  const isCustomQuote = Boolean(pressureWashingQuote?.isCustom);
+  // $75 entry services cannot leave only the $5 tech fee for a later
+  // invoice, so require Pay in full today. Custom pressure washing quotes
+  // stay deposit only and confirm the final price from photos.
+  if (requiresUpfrontPayFull(totalCents) && !isCustomQuote) {
+    return [
+      {
+        description: `Pay ${formatCents(totalCents)} today and owe nothing after service. Small bookings require full payment today.`,
+        id: "pay_full",
+        name: "Pay in full today",
+      },
+    ];
   }
 
-  return getPaymentOptionsForServices(draft.services, allowCashCheckout);
+  const optionIds = hasPressureWashing(draft)
+    ? paymentOptionIds.filter((id) => {
+        if (id === "deposit_cash") {
+          // Cash balance is for returning customers only.
+          return allowCashCheckout && isReturningCustomer;
+        }
+        if (id === "pay_full") {
+          // Custom quotes are deposit only.
+          return !isCustomQuote;
+        }
+        return true;
+      })
+    : getPaymentOptionIdsForServices(draft.services, allowCashCheckout);
+
+  return optionIds.map((id) => {
+    if (id === "pay_full") {
+      return {
+        description: `Pay ${formatCents(totalCents)} today and owe nothing after service.`,
+        id,
+        name: "Pay in full today",
+      };
+    }
+    if (id === "deposit_cash") {
+      return {
+        description: isCustomQuote
+          ? `Pay the ${formatCents(depositCents)} deposit today and settle the remaining balance in cash after service.`
+          : `Pay the ${formatCents(depositCents)} deposit today and settle the ${formatCents(remainingCents)} remaining balance in cash after service.`,
+        id,
+        name: `${formatCents(depositCents)} deposit today, cash later`,
+      };
+    }
+    return {
+      description: isCustomQuote
+        ? `Pay the ${formatCents(depositCents)} deposit today. We confirm the final price from your photos before invoicing the balance.`
+        : `Pay the ${formatCents(depositCents)} deposit today, remaining balance of ${formatCents(remainingCents)} invoiced after completion.`,
+      id,
+      name: `${formatCents(depositCents)} deposit today`,
+    };
+  });
+};
+
+const uploadPendingPressureWashingPhotos = async (
+  draft: BookingDraft,
+  trackingId: string
+) => {
+  const { pressureWashing } = draft;
+  if (pressureWashing.photos.length === 0) {
+    return { draft, error: null };
+  }
+  const results = await Promise.all(
+    pressureWashing.photos.map(async (photo) => {
+      if (
+        typeof photo.mediaAssetId === "number" &&
+        typeof photo.storagePath === "string"
+      ) {
+        return { photo };
+      }
+      const existingUpload = getPressureWashingPhotoUpload(photo.id);
+      if (existingUpload) {
+        return { photo: { ...photo, ...existingUpload } };
+      }
+      const file = getPressureWashingPhotoFile(photo.id);
+      if (!file) {
+        return {
+          error:
+            "Add this photo again before you continue. It is no longer available on this device.",
+        };
+      }
+      try {
+        const upload = await uploadPressureWashingPhoto({
+          file,
+          id: photo.id,
+          trackingId,
+        });
+        return { photo: { ...photo, ...upload } };
+      } catch {
+        return {
+          error:
+            "One of your photos could not be uploaded. Check the file type and size, then try again.",
+        };
+      }
+    })
+  );
+  const failure = results.find((result) => "error" in result);
+  if (failure && "error" in failure) {
+    return { draft, error: failure.error };
+  }
+  const uploadedPhotos = results
+    .map((result) => ("photo" in result ? result.photo : null))
+    .filter((photo): photo is PressureWashingDraft["photos"][number] =>
+      Boolean(photo)
+    );
+  const changed = uploadedPhotos.some(
+    (photo, index) =>
+      photo.mediaAssetId !== pressureWashing.photos[index]?.mediaAssetId ||
+      photo.storagePath !== pressureWashing.photos[index]?.storagePath
+  );
+  if (!changed) {
+    return { draft, error: null };
+  }
+  return {
+    draft: {
+      ...draft,
+      pressureWashing: { ...pressureWashing, photos: uploadedPhotos },
+    },
+    error: null,
+  };
+};
+
+const preparePressureWashingForCheckout = async (
+  draft: BookingDraft,
+  trackingId: string
+): Promise<{
+  checkoutError?: string;
+  draft: BookingDraft;
+  errors?: Record<string, string>;
+  openPressureWashing?: boolean;
+}> => {
+  if (!hasPressureWashing(draft)) {
+    return { draft };
+  }
+  const pressureWashingErrors = getPressureWashingConfirmationErrors(
+    draft.pressureWashing,
+    countAvailablePressureWashingPhotos(draft.pressureWashing.photos)
+  );
+  if (Object.keys(pressureWashingErrors).length > 0) {
+    return {
+      draft,
+      errors: pressureWashingErrors,
+      openPressureWashing: true,
+    };
+  }
+  const uploadResult = await uploadPendingPressureWashingPhotos(
+    draft,
+    trackingId
+  );
+  if (uploadResult.error) {
+    return {
+      checkoutError: uploadResult.error,
+      draft,
+      errors: { "pw.photos": uploadResult.error },
+    };
+  }
+  return { draft: uploadResult.draft };
 };
 
 const isCustomLawncareDraft = (draft: BookingDraft) =>
@@ -2457,9 +2733,6 @@ const BookingWizard = (props: BookingWizardProps) => {
   );
   const [isCheckoutSubmitting, setIsCheckoutSubmitting] = useState(false);
   const [allowCashCheckout, setAllowCashCheckout] = useState(true);
-  const [prototypeConfirmation, setPrototypeConfirmation] = useState<{
-    planLabel: string;
-  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -2674,6 +2947,38 @@ const BookingWizard = (props: BookingWizardProps) => {
     allowCashCheckout,
     isReturningCustomer
   );
+  const onlyPaymentOptionId =
+    paymentOptionsForDraft.length === 1 ? paymentOptionsForDraft[0]?.id : null;
+  const selectedPaymentOptionIsValid =
+    draft.paymentOption === "" ||
+    paymentOptionsForDraft.some((option) => option.id === draft.paymentOption);
+
+  useEffect(() => {
+    if (!onlyPaymentOptionId || draft.paymentOption === onlyPaymentOptionId) {
+      return;
+    }
+    // Small bookings and subscriptions only have one valid checkout path, so
+    // select it automatically instead of blocking with an empty choice.
+    // eslint-disable-next-line react/react-compiler -- Auto-select depends on computed checkout options from the current draft.
+    setDraft((current) => ({
+      ...current,
+      paymentOption: onlyPaymentOptionId,
+    }));
+  }, [draft.paymentOption, onlyPaymentOptionId]);
+
+  useEffect(() => {
+    if (selectedPaymentOptionIsValid) {
+      return;
+    }
+    // A quote change can remove the selected option (for example, a custom
+    // pressure washing quote is deposit only), so clear it instead of charging
+    // the previous option's amount.
+    // eslint-disable-next-line react/react-compiler -- Clearing depends on computed checkout options from the current draft.
+    setDraft((current) => ({
+      ...current,
+      paymentOption: "",
+    }));
+  }, [selectedPaymentOptionIsValid]);
 
   const setDraftValue = <Key extends keyof BookingDraft>(
     key: Key,
@@ -2687,9 +2992,7 @@ const BookingWizard = (props: BookingWizardProps) => {
 
   const goToStep = (
     step: WizardStep,
-    // The saved quote route reloads a server draft that has no pressure
-    // washing, so pressure washing carts stay on /book.
-    preferQuoteRoute = hasServerQuoteRoute && !hasPressureWashing(draft)
+    preferQuoteRoute = hasServerQuoteRoute
   ) => {
     setActiveStep(step);
     if (preferQuoteRoute && quoteRequestTrackingId) {
@@ -2719,7 +3022,6 @@ const BookingWizard = (props: BookingWizardProps) => {
     window.localStorage.removeItem(trackingKey);
     window.localStorage.removeItem(PRESSURE_WASHING_DRAFT_STORAGE_KEY);
     clearPressureWashingPhotos();
-    setPrototypeConfirmation(null);
     setDraft(nextDraft);
     setErrors({});
     setIsAddressValidated(false);
@@ -2794,8 +3096,7 @@ const BookingWizard = (props: BookingWizardProps) => {
     if (
       step === 2 &&
       hasPressureWashing(draft) &&
-      Object.keys(getPressureWashingDetailErrors(draft.pressureWashing))
-        .length > 0
+      Object.keys(nextErrors).some(isPressureWashingErrorKey)
     ) {
       setOpenDetailService("pressure-washing");
     }
@@ -2807,14 +3108,33 @@ const BookingWizard = (props: BookingWizardProps) => {
       return;
     }
 
-    const nextDraft = step === 0 ? await enrichDraftPropertyIfNeeded() : draft;
+    let nextDraft = step === 0 ? await enrichDraftPropertyIfNeeded() : draft;
+    if (step === 2 && hasPressureWashing(nextDraft)) {
+      // Make sure the tracking id has an active quote request before the
+      // unauthenticated booking-upload endpoint accepts intake photos.
+      await persistQuoteRequest({
+        draft: nextDraft,
+        lastCompletedStep: 2,
+        status: "contact_captured",
+        trackingId: quoteRequestTrackingId,
+      });
+      const uploadResult = await uploadPendingPressureWashingPhotos(
+        nextDraft,
+        quoteRequestTrackingId
+      );
+      if (uploadResult.error) {
+        setErrors({ "pw.photos": uploadResult.error });
+        setOpenDetailService("pressure-washing");
+        return;
+      }
+      if (uploadResult.draft !== nextDraft) {
+        nextDraft = uploadResult.draft;
+        setDraft(nextDraft);
+      }
+    }
+
     let shouldUseQuoteRoute = hasServerQuoteRoute;
-    // PROTOTYPE GUARD: the quote-request API has no pressure washing service type,
-    // so we keep the draft in localStorage only, skip the server sync, and stay
-    // off the saved quote route (it would reload a draft without pressure washing).
-    if (hasPressureWashing(nextDraft)) {
-      shouldUseQuoteRoute = false;
-    } else if (step >= 1) {
+    if (step >= 1) {
       shouldUseQuoteRoute = await persistQuoteRequest({
         draft: nextDraft,
         lastCompletedStep: step + 1,
@@ -2886,53 +3206,48 @@ const BookingWizard = (props: BookingWizardProps) => {
     setIsAddressValidated(true);
   };
 
-  const confirmPrototypeBooking = () => {
-    const nextErrors = {
-      ...getStepErrors(draft, 5, allowCashCheckout, isReturningCustomer),
-      ...getPressureWashingConfirmationErrors(
-        draft.pressureWashing,
-        countAvailablePressureWashingPhotos(draft.pressureWashing.photos)
-      ),
-    };
-    setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) {
-      return;
-    }
-    // PROTOTYPE: no checkout network call. Real checkout needs the pressure washing
-    // enum, checkout and R2 photo upload work listed in docs/pressure-washing-prototype.md.
-    setPrototypeConfirmation({
-      planLabel: getPressureWashingProduct(draft)?.name ?? "Pressure washing",
-    });
-  };
-
   const startSecureCheckout = async () => {
-    if (hasPressureWashing(draft)) {
-      confirmPrototypeBooking();
-      return;
-    }
     if (!validateStep(5)) {
       return;
+    }
+    const preparation = await preparePressureWashingForCheckout(
+      draft,
+      quoteRequestTrackingId
+    );
+    if (preparation.errors) {
+      setErrors((current) => ({ ...current, ...preparation.errors }));
+      if (preparation.openPressureWashing) {
+        setOpenDetailService("pressure-washing");
+      }
+      if (preparation.checkoutError) {
+        setCheckoutError(preparation.checkoutError);
+      }
+      return;
+    }
+    const workingDraft = preparation.draft;
+    if (workingDraft !== draft) {
+      setDraft(workingDraft);
     }
 
     setCheckoutError("");
     setIsCheckoutSubmitting(true);
 
     try {
-      const checkoutAddOns = getQuoteAddOns(draft);
+      const checkoutAddOns = getQuoteAddOns(workingDraft);
       let checkoutAddOnTotal = 0;
       for (const addOn of checkoutAddOns) {
         checkoutAddOnTotal += addOn.priceCents;
       }
       const checkoutSubtotal =
-        (hasSubscriptionCheckout(draft)
-          ? (getSubscriptionPriceCents(draft) ?? 0)
-          : selectedProductTotal(draft) + checkoutAddOnTotal) ||
-        selectedProductTotal(draft) + checkoutAddOnTotal;
+        (hasSubscriptionCheckout(workingDraft)
+          ? (getSubscriptionPriceCents(workingDraft) ?? 0)
+          : selectedProductTotal(workingDraft) + checkoutAddOnTotal) ||
+        selectedProductTotal(workingDraft) + checkoutAddOnTotal;
       const checkoutTipCents =
-        getDraftTipAmountCents(draft, checkoutSubtotal) ?? 0;
+        getDraftTipAmountCents(workingDraft, checkoutSubtotal) ?? 0;
 
       await persistQuoteRequest({
-        draft,
+        draft: workingDraft,
         lastCompletedStep: 6,
         status: "checkout_started",
         trackingId: quoteRequestTrackingId,
@@ -2942,15 +3257,15 @@ const BookingWizard = (props: BookingWizardProps) => {
         new URL("/api/v1/checkout/confirm", getServerUrl()),
         {
           body: JSON.stringify({
-            address: draft.addressId ? undefined : draft.address,
-            addressId: draft.addressId ?? undefined,
-            contact: draft.contact,
-            items: getCheckoutItems(draft),
-            paymentOption: draft.paymentOption,
+            address: workingDraft.addressId ? undefined : workingDraft.address,
+            addressId: workingDraft.addressId ?? undefined,
+            contact: workingDraft.contact,
+            items: getCheckoutItems(workingDraft),
+            paymentOption: workingDraft.paymentOption,
             tipAmountCents: checkoutTipCents,
-            travelDistanceMiles: draft.travel?.distanceMiles,
-            travelFeeCents: draft.travel?.feeCents ?? 0,
-            travelStateCode: draft.addressStateCode,
+            travelDistanceMiles: workingDraft.travel?.distanceMiles,
+            travelFeeCents: workingDraft.travel?.feeCents ?? 0,
+            travelStateCode: workingDraft.addressStateCode,
           }),
           headers: {
             "Content-Type": "application/json",
@@ -2994,8 +3309,6 @@ const BookingWizard = (props: BookingWizardProps) => {
       ? comboSubscriptions.find((combo) => combo.id === draft.subscriptionId)
       : null;
   const hasRecurringProductSelected = hasSelectedRecurringProduct(draft);
-  // Same check as master's inline product lookup, kept for the Plans panel.
-  const hasRecurringProduct = hasRecurringProductSelected;
   const hasSubscriptionSelected = hasSubscriptionCheckout(draft);
   const planEstimateCents = selectedCombo
     ? getSubscriptionPriceCents(draft)
@@ -3011,59 +3324,33 @@ const BookingWizard = (props: BookingWizardProps) => {
   const tipAmountCents =
     getDraftTipAmountCents(draft, servicesSubtotalCents) ?? 0;
   const estimatedTotalCents = preTipTotalCents + tipAmountCents;
-  const depositCents = 5000;
+  const pressureWashingQuote = getPressureWashingDraftQuote(draft);
+  const isCustomPressureWashingQuote = Boolean(pressureWashingQuote?.isCustom);
+  const depositCents = getCheckoutDepositCents(estimatedTotalCents);
   const isLaundryOnly =
     draft.services.length === 1 && draft.services[0] === "laundry";
+  const requiresFullPaymentUpfront =
+    !isCustomPressureWashingQuote &&
+    requiresUpfrontPayFull(estimatedTotalCents);
   const shouldChargeFullAmountToday =
     draft.paymentOption === "pay_full" ||
     isLaundryOnly ||
-    hasSubscriptionSelected;
+    hasSubscriptionSelected ||
+    requiresFullPaymentUpfront;
   const dueTodayCents = shouldChargeFullAmountToday
     ? estimatedTotalCents
-    : Math.min(depositCents, preTipTotalCents);
-  const pressureWashingQuote = getPressureWashingDraftQuote(draft);
+    : Math.min(depositCents, estimatedTotalCents);
+  const remainingBalanceAfterCents = hasSubscriptionSelected
+    ? 0
+    : Math.max(0, estimatedTotalCents - dueTodayCents);
   // Errors outlive service changes, so only show them while pressure washing is in the cart.
   const pressureWashingConfirmationErrors = hasPressureWashing(draft)
-    ? Object.entries(errors).filter(([key]) => key.startsWith("pw."))
+    ? Object.entries(errors).filter(([key]) => isPressureWashingErrorKey(key))
     : [];
 
   let checkoutButtonLabel = `Pay ${formatCents(dueTodayCents)} today`;
   if (isCheckoutSubmitting) {
     checkoutButtonLabel = "Starting secure checkout...";
-  } else if (hasPressureWashing(draft)) {
-    checkoutButtonLabel = `Confirm prototype booking (${formatCents(dueTodayCents)} due today)`;
-  }
-
-  if (prototypeConfirmation) {
-    return (
-      <output
-        className="block rounded-[2rem] border border-lime-300 bg-white p-6 text-slate-950 shadow-2xl shadow-slate-200/70 sm:p-8"
-        data-testid="prototype-booking-confirmation"
-      >
-        <p className="text-xs font-black uppercase tracking-widest text-amber-700">
-          Prototype only
-        </p>
-        <h2 className="mt-2 text-2xl font-black">
-          Prototype booking confirmed. No payment was taken.
-        </h2>
-        <p className="mt-3 text-sm leading-6 text-slate-600">
-          {prototypeConfirmation.planLabel} on {formatInvoiceDate(draft.date)},{" "}
-          {draft.timeSlot || "selected time window"}. In the live version you
-          would pay {formatCents(dueTodayCents)} today.
-        </p>
-        <p className="mt-3 text-sm leading-6 text-slate-600">
-          Your details stay saved on this device. Nothing was sent to our
-          servers.
-        </p>
-        <Button
-          className="mt-6 h-11 rounded-full bg-lime-300 px-5 font-bold text-slate-950 hover:bg-lime-200"
-          onClick={clearDraft}
-          type="button"
-        >
-          Start a new booking
-        </Button>
-      </output>
-    );
   }
 
   if (isQuoteRequestLoading) {
@@ -3940,9 +4227,7 @@ const BookingWizard = (props: BookingWizardProps) => {
 
         <StepPanel
           isComplete={
-            Boolean(draft.subscriptionId) ||
-            !hasRecurringProduct ||
-            hasRecurringProductSelected
+            Boolean(draft.subscriptionId) || !hasRecurringProductSelected
           }
           isOpen={activeStep === 4}
           number="05"
@@ -4120,7 +4405,8 @@ const BookingWizard = (props: BookingWizardProps) => {
                 </div>
                 <p className="mt-2 text-sm text-white/55">
                   Confirm the services, plan, and payment choice before
-                  reserving the appointment.
+                  reserving the appointment. Deposits are applied to your final
+                  balance.
                 </p>
               </div>
               <div className="space-y-3 p-5 text-sm">
@@ -4158,10 +4444,13 @@ const BookingWizard = (props: BookingWizardProps) => {
                     className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950"
                     data-testid="pressure-washing-invoice-note"
                   >
-                    {pressureWashingQuote.isCustom
-                      ? `Custom quote. You pay the ${formatCents(PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS)} deposit today. We confirm the final price from your photos before we charge the balance.`
-                      : "Fixed price for the size you chose. We confirm it from your photos before we charge the balance."}{" "}
-                    Prototype: confirming does not take a payment.
+                    {getPressureWashingInvoiceNote({
+                      depositCents,
+                      estimatedTotalCents,
+                      isCustom: pressureWashingQuote.isCustom,
+                      remainingBalanceAfterCents,
+                      shouldChargeFullAmountToday,
+                    })}
                   </div>
                 ) : null}
                 {selectedCombo && planEstimateCents !== null ? (
@@ -4289,24 +4578,32 @@ const BookingWizard = (props: BookingWizardProps) => {
                   </>
                 )}
                 <div className="border-t border-slate-200 pt-3">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">
+                      {hasSubscriptionSelected ||
+                      isLaundryOnly ||
+                      shouldChargeFullAmountToday
+                        ? "Due today"
+                        : "Deposit due today"}
+                    </span>
+                    <span className="font-semibold text-lime-700">
+                      {formatCents(dueTodayCents)}
+                    </span>
+                  </div>
                   {hasSubscriptionSelected ? null : (
-                    <div className="flex justify-between">
+                    <div className="mt-1 flex justify-between">
                       <span className="text-slate-500">
-                        {isLaundryOnly ? "Due today" : "Deposit due today"}
+                        {isCustomPressureWashingQuote
+                          ? "Balance after photo review"
+                          : "Balance after service"}
                       </span>
-                      <span className="font-semibold text-lime-700">
-                        {formatCents(dueTodayCents)}
+                      <span className="font-semibold text-slate-950">
+                        {isCustomPressureWashingQuote
+                          ? "Final quote"
+                          : formatCents(remainingBalanceAfterCents)}
                       </span>
                     </div>
                   )}
-                  {hasSubscriptionSelected ? (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Due today</span>
-                      <span className="font-semibold text-lime-700">
-                        {formatCents(dueTodayCents)}
-                      </span>
-                    </div>
-                  ) : null}
                   {tipAmountCents > 0 ? (
                     <div className="mt-2 flex justify-between">
                       <span className="text-slate-500">Tip</span>
@@ -4333,8 +4630,8 @@ const BookingWizard = (props: BookingWizardProps) => {
                   </p>
                   <p className="mb-3 text-xs text-slate-500">
                     Calculated on service subtotal (
-                    {formatCents(servicesSubtotalCents)}). Added to remaining
-                    balance / final invoice.
+                    {formatCents(servicesSubtotalCents)}). Added to the
+                    remaining balance or charged today with Pay in full.
                   </p>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                     {([0, 5, 10, 15, 20, "custom"] as const).map((option) => (

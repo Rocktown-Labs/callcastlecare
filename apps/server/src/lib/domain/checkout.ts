@@ -2,6 +2,7 @@ import type {
   CheckoutPreviewItemInput,
   CheckoutPreviewLineItem,
   CheckoutPreviewRequest,
+  PressureWashingItemInput,
   TimingType,
 } from "@callcastlecare/api";
 import {
@@ -13,15 +14,103 @@ import {
   LAWNCARE_PLAN_PRICES,
   TECHNOLOGY_FEE_CENTS,
   WINDOW_WASHING_SUBSCRIPTION_PRICES,
+  calculatePressureWashingQuote,
   calculateTravelFeeCents,
   calculateWindowWashingQuote,
+  getCheckoutDepositCents,
   getLawncarePricingTier,
   getRecurringServiceUnits,
+  requiresUpfrontPayFull,
 } from "@callcastlecare/api";
 
 type PricingTier = "custom" | "large" | "medium" | "small";
 
-export type CheckoutServiceType = "lawncare" | "laundry" | "window_washing";
+export type CheckoutServiceType =
+  | "lawncare"
+  | "laundry"
+  | "pressure_washing"
+  | "window_washing";
+
+const EARTH_RADIUS_METERS = 6_371_008.8;
+const SQFT_PER_SQ_METER = 10.763910416709722;
+
+const polygonAreaSqft = (
+  ring: readonly { lat: number; lng: number }[]
+): number => {
+  if (ring.length < 3) {
+    return 0;
+  }
+  let total = 0;
+  for (const [index, lower] of ring.entries()) {
+    const middle = ring[(index + 1) % ring.length];
+    const upper = ring[(index + 2) % ring.length];
+    if (!(lower && middle && upper)) {
+      continue;
+    }
+    total +=
+      (((upper.lng - lower.lng) * Math.PI) / 180) *
+      Math.sin((middle.lat * Math.PI) / 180);
+  }
+  return (
+    Math.abs((total * EARTH_RADIUS_METERS * EARTH_RADIUS_METERS) / 2) *
+    SQFT_PER_SQ_METER
+  );
+};
+
+export const resolvePressureWashingDetails = (
+  input: PressureWashingItemInput,
+  options?: { removeProvisionalStainFee?: boolean }
+) => {
+  const polygon = input.drivewayPolygon ?? [];
+  let measuredSqft: number | null = null;
+  if (polygon.length >= 3) {
+    measuredSqft = Math.round(polygonAreaSqft(polygon)) || null;
+  } else if (typeof input.drivewaySqft === "number" && input.drivewaySqft > 0) {
+    measuredSqft = Math.round(input.drivewaySqft);
+  }
+  const heavyStains =
+    input.heavyStainTreatment === true &&
+    options?.removeProvisionalStainFee !== true;
+  const patioSqft = Math.max(0, Math.round(input.patioSqft ?? 0));
+  const quote = calculatePressureWashingQuote({
+    addOns: {
+      gutterBrightening: input.gutterBrightening === true,
+      patio: patioSqft > 0,
+      patioSqft,
+    },
+    driveway: {
+      heavyStains,
+      measuredSqft,
+      preset: input.drivewayPreset ?? null,
+    },
+    house: {
+      homeSqft: input.houseSqft ?? null,
+      stories: input.houseStories ?? null,
+    },
+    scope: input.scope,
+  });
+  if (!quote) {
+    return null;
+  }
+  return {
+    metadata: {
+      ...input,
+      addOns: quote.addOns,
+      drivewayTier: quote.drivewayTier,
+      heavyStainTreatment: heavyStains,
+      houseTier: quote.houseTier,
+      isCustom: quote.isCustom,
+      measuredDrivewaySqft: measuredSqft ?? input.drivewaySqft ?? null,
+      planCents: quote.planCents,
+      planId: quote.planId,
+      planLabel: quote.planLabel,
+      provisionalStainFeeWaived: options?.removeProvisionalStainFee === true,
+      quote,
+      subtotalCents: quote.subtotalCents,
+    },
+    quote,
+  };
+};
 
 const comboServiceTypes = {
   "bi-weekly-royal-duo": ["lawncare", "laundry"],
@@ -66,43 +155,54 @@ export const isRecurringCheckoutItem = (item: CheckoutPreviewItemInput) =>
   item.isSubscription === true ||
   (typeof item.planId === "string" && isRecurringPlanId(item.planId));
 
-const parsePlanPrice = (
-  item: CheckoutPreviewItemInput
-): {
+interface ParsedPlanPrice {
   basePriceCents: number;
   label: string;
   comboServiceTypes?: readonly CheckoutServiceType[];
   pricingTier?: PricingTier;
   serviceType?: "combo" | CheckoutServiceType;
   serviceUnits?: ReturnType<typeof getRecurringServiceUnits>;
+  pressureWashingMetadata?: Record<string, unknown>;
   windowWashingQuote?: ReturnType<typeof calculateWindowWashingQuote>;
-} => {
-  if (item.planId && item.planId in COMBO_SUBSCRIPTION_PRICES) {
-    const planId = item.planId as keyof typeof COMBO_SUBSCRIPTION_PRICES;
-    const comboLabels = {
-      "bi-weekly-royal-duo-large": "Bi-Weekly Royal Duo Large",
-      "bi-weekly-royal-duo-medium": "Bi-Weekly Royal Duo Medium",
-      "bi-weekly-royal-duo-small": "Bi-Weekly Royal Duo Small",
-      "crown-estate-trio-deluxe-large": "Crown Estate Trio Deluxe Large",
-      "crown-estate-trio-deluxe-medium": "Crown Estate Trio Deluxe Medium",
-      "crown-estate-trio-deluxe-small": "Crown Estate Trio Deluxe Small",
-      "crown-estate-trio-large": "Crown Estate Trio Large",
-      "crown-estate-trio-medium": "Crown Estate Trio Medium",
-      "crown-estate-trio-small": "Crown Estate Trio Small",
-      "monthly-castle-care-large": "Monthly CastleCare Large",
-      "monthly-castle-care-medium": "Monthly CastleCare Medium",
-      "monthly-castle-care-small": "Monthly CastleCare Small",
-      "royal-linen-panes-duo": "Royal Linen & Panes Duo",
-    } as const satisfies Record<keyof typeof COMBO_SUBSCRIPTION_PRICES, string>;
+}
 
-    return {
-      basePriceCents: COMBO_SUBSCRIPTION_PRICES[planId],
-      comboServiceTypes: getComboServiceTypes(planId) ?? undefined,
-      label: comboLabels[planId],
-      pricingTier: getComboPricingTier(planId),
-      serviceType: "combo",
-      serviceUnits: getRecurringServiceUnits(planId),
-    };
+const getComboPlanPrice = (
+  planId: string | undefined
+): ParsedPlanPrice | null => {
+  if (!planId || !(planId in COMBO_SUBSCRIPTION_PRICES)) {
+    return null;
+  }
+  const comboPlanId = planId as keyof typeof COMBO_SUBSCRIPTION_PRICES;
+  const comboLabels = {
+    "bi-weekly-royal-duo-large": "Bi-Weekly Royal Duo Large",
+    "bi-weekly-royal-duo-medium": "Bi-Weekly Royal Duo Medium",
+    "bi-weekly-royal-duo-small": "Bi-Weekly Royal Duo Small",
+    "crown-estate-trio-deluxe-large": "Crown Estate Trio Deluxe Large",
+    "crown-estate-trio-deluxe-medium": "Crown Estate Trio Deluxe Medium",
+    "crown-estate-trio-deluxe-small": "Crown Estate Trio Deluxe Small",
+    "crown-estate-trio-large": "Crown Estate Trio Large",
+    "crown-estate-trio-medium": "Crown Estate Trio Medium",
+    "crown-estate-trio-small": "Crown Estate Trio Small",
+    "monthly-castle-care-large": "Monthly CastleCare Large",
+    "monthly-castle-care-medium": "Monthly CastleCare Medium",
+    "monthly-castle-care-small": "Monthly CastleCare Small",
+    "royal-linen-panes-duo": "Royal Linen & Panes Duo",
+  } as const satisfies Record<keyof typeof COMBO_SUBSCRIPTION_PRICES, string>;
+
+  return {
+    basePriceCents: COMBO_SUBSCRIPTION_PRICES[comboPlanId],
+    comboServiceTypes: getComboServiceTypes(comboPlanId) ?? undefined,
+    label: comboLabels[comboPlanId],
+    pricingTier: getComboPricingTier(comboPlanId),
+    serviceType: "combo",
+    serviceUnits: getRecurringServiceUnits(comboPlanId),
+  };
+};
+
+const parsePlanPrice = (item: CheckoutPreviewItemInput): ParsedPlanPrice => {
+  const comboPrice = getComboPlanPrice(item.planId);
+  if (comboPrice) {
+    return comboPrice;
   }
 
   if (item.itemKind === "window_washing") {
@@ -141,6 +241,22 @@ const parsePlanPrice = (
     return {
       basePriceCents: HOME_PREORDER_DEPOSIT_CENTS,
       label: "Home Project Deposit",
+    };
+  }
+
+  if (item.itemKind === "pressure_washing") {
+    if (!item.pressureWashing) {
+      throw new Error("Pressure washing details are required");
+    }
+    const resolved = resolvePressureWashingDetails(item.pressureWashing);
+    if (!resolved) {
+      throw new Error("Choose a pressure washing scope and size");
+    }
+    return {
+      basePriceCents: resolved.quote.subtotalCents,
+      label: `Pressure Washing - ${resolved.quote.planLabel}`,
+      pressureWashingMetadata: resolved.metadata,
+      serviceType: "pressure_washing",
     };
   }
 
@@ -199,7 +315,10 @@ const normalizeTiming = (
 };
 
 export interface ComputedCheckout {
+  depositCents: number;
   lineItems: CheckoutPreviewLineItem[];
+  remainingBalanceCents: number;
+  requiresFullPayment: boolean;
   subtotalCents: number;
   technologyFeeCents: number;
   tipAmountCents: number;
@@ -222,6 +341,7 @@ const getCheckoutLineItem = (
       comboServiceTypes: parsed.comboServiceTypes ?? null,
       homeQuoteId: item.homeQuoteId ?? null,
       planId: item.planId ?? null,
+      pressureWashing: parsed.pressureWashingMetadata ?? null,
       pricingTier: parsed.pricingTier ?? null,
       scheduledEndAt: item.scheduledEndAt ?? null,
       scheduledStartAt: item.scheduledStartAt ?? null,
@@ -310,9 +430,13 @@ export const computeCheckoutPreview = (
 
   const totalCents =
     subtotalCents + technologyFeeCents + travelFeeCents + tipAmountCents;
+  const depositCents = getCheckoutDepositCents(totalCents);
 
   return {
+    depositCents,
     lineItems,
+    remainingBalanceCents: totalCents - depositCents,
+    requiresFullPayment: requiresUpfrontPayFull(totalCents),
     subtotalCents,
     technologyFeeCents,
     tipAmountCents,

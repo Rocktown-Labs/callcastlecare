@@ -8,6 +8,7 @@ export const CheckoutItemKind = {
   HomePreorder: "home_preorder",
   Laundry: "laundry",
   Lawncare: "lawncare",
+  PressureWashing: "pressure_washing",
   WindowWashing: "window_washing",
 } as const;
 export type CheckoutItemKind =
@@ -16,6 +17,7 @@ export type CheckoutItemKind =
 export const ServiceType = {
   Laundry: "laundry",
   Lawncare: "lawncare",
+  PressureWashing: "pressure_washing",
   WindowWashing: "window_washing",
 } as const;
 export type ServiceType = (typeof ServiceType)[keyof typeof ServiceType];
@@ -49,8 +51,33 @@ export const CustomerOrderPhase = {
 export type CustomerOrderPhase =
   (typeof CustomerOrderPhase)[keyof typeof CustomerOrderPhase];
 
+export interface PressureWashingPolygonPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface PressureWashingItemInput {
+  scope: "driveway" | "house" | "both";
+  drivewaySqft?: number | null;
+  drivewayPreset?: "one-car" | "two-car" | "three-car" | "not-sure" | null;
+  drivewaySurface?: "concrete" | "asphalt" | "pavers" | string | null;
+  drivewayPolygon?: PressureWashingPolygonPoint[];
+  houseSqft?: number | null;
+  houseStories?: "1" | "2" | "3+" | null;
+  houseSiding?: string | null;
+  patioSqft?: number | null;
+  gutterBrightening?: boolean;
+  heavyStainTreatment?: boolean;
+  spigotConfirmed?: boolean;
+  carsMovedConfirmed?: boolean;
+  prepChecklistAccepted?: boolean;
+  photoMediaIds?: number[];
+  photoPaths?: string[];
+}
+
 export interface CheckoutPreviewItemInput {
   itemKind: CheckoutItemKind;
+  pressureWashing?: PressureWashingItemInput;
   planId?: string;
   homeQuoteId?: number;
   scheduledStartAt?: string;
@@ -113,7 +140,11 @@ export interface CheckoutPreviewLineItem {
 export interface CheckoutPreviewResponse {
   address: string | null;
   addressId: number | null;
+  amountDueCents: number;
+  depositCents: number;
   lineItems: CheckoutPreviewLineItem[];
+  remainingBalanceCents: number;
+  requiresFullPayment: boolean;
   subtotalCents: number;
   tipAmountCents: number;
   totalCents: number;

@@ -214,6 +214,7 @@ export const createStripeCheckoutSession = async (input: {
   lineItems?: CastleCareCheckoutLineItem[];
   metadata: Record<string, string>;
   mode?: "payment" | "subscription";
+  setupFutureUsage?: "off_session";
   stripeCustomerId?: string | null;
   subscriptionMetadata?: Record<string, string>;
   successUrl: string;
@@ -260,6 +261,9 @@ export const createStripeCheckoutSession = async (input: {
       ? {
           payment_intent_data: {
             metadata: input.metadata,
+            ...(input.setupFutureUsage
+              ? { setup_future_usage: input.setupFutureUsage }
+              : {}),
           },
         }
       : {
@@ -290,6 +294,88 @@ export const createStripeCheckoutSession = async (input: {
     subscriptionId:
       typeof session.subscription === "string" ? session.subscription : null,
     url: session.url,
+  };
+};
+
+export interface CastleCareBalanceInvoice {
+  hostedInvoiceUrl: string | null;
+  id: string;
+}
+
+export const createAndSendOrderBalanceInvoice = async (input: {
+  amountCents: number;
+  description: string;
+  metadata: Record<string, string>;
+  orderId: number;
+  stripeCustomerId: string;
+}): Promise<CastleCareBalanceInvoice> => {
+  if (input.amountCents <= 0) {
+    throw new Error("Balance invoice amount must be positive.");
+  }
+
+  if (isStripeMockMode()) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Stripe is not configured for production payments.");
+    }
+    const random = crypto.randomUUID().replaceAll("-", "").slice(0, 12);
+    return {
+      hostedInvoiceUrl: `https://invoice.mock.stripe.test/order-${input.orderId}/${random}`,
+      id: `in_mock_${input.orderId}_${random}`,
+    };
+  }
+
+  const stripeClient = getStripeClient();
+  if (!stripeClient) {
+    throw new Error("Stripe client is unavailable.");
+  }
+
+  const metadata = {
+    ...input.metadata,
+    orderId: String(input.orderId),
+    type: "order_remaining_balance",
+  };
+
+  await stripeClient.invoiceItems.create(
+    {
+      amount: input.amountCents,
+      currency: "usd",
+      customer: input.stripeCustomerId,
+      description: input.description,
+      metadata,
+    },
+    getStripeRequestOptions("balance-invoice-item", String(input.orderId))
+  );
+
+  const draftInvoice = await stripeClient.invoices.create(
+    {
+      auto_advance: false,
+      collection_method: "send_invoice",
+      customer: input.stripeCustomerId,
+      days_until_due: 7,
+      description: input.description,
+      metadata,
+    },
+    getStripeRequestOptions("balance-invoice", String(input.orderId))
+  );
+
+  const finalizedInvoice = await stripeClient.invoices.finalizeInvoice(
+    draftInvoice.id,
+    {},
+    getStripeRequestOptions("balance-invoice-finalize", String(input.orderId))
+  );
+
+  const sentInvoice = await stripeClient.invoices.sendInvoice(
+    finalizedInvoice.id,
+    {},
+    getStripeRequestOptions("balance-invoice-send", String(input.orderId))
+  );
+
+  return {
+    hostedInvoiceUrl:
+      sentInvoice.hosted_invoice_url ??
+      finalizedInvoice.hosted_invoice_url ??
+      null,
+    id: sentInvoice.id,
   };
 };
 

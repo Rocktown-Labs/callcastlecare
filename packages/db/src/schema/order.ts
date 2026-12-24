@@ -1,6 +1,7 @@
 import {
   index,
   integer,
+  jsonb,
   pgTable,
   serial,
   text,
@@ -34,6 +35,8 @@ export const orders = pgTable(
     autoRescheduledAt: timestamp("auto_rescheduled_at", {
       withTimezone: true,
     }),
+    balancePaidAt: timestamp("balance_paid_at", { withTimezone: true }),
+    balanceStatus: text("balance_status").notNull().default("paid"),
     basePriceCents: integer("base_price_cents").notNull(),
     cancellationWindowEndsAt: timestamp("cancellation_window_ends_at", {
       withTimezone: true,
@@ -48,6 +51,7 @@ export const orders = pgTable(
     customerId: integer("customer_id")
       .notNull()
       .references(() => customers.id),
+    depositPaidCents: integer("deposit_paid_cents").notNull().default(0),
     dispatchBonusCents: integer("dispatch_bonus_cents").notNull().default(0),
     dispatchStartedAt: timestamp("dispatch_started_at", {
       withTimezone: true,
@@ -57,15 +61,22 @@ export const orders = pgTable(
     }),
     id: serial("id").primaryKey(),
     nextWaveAt: timestamp("next_wave_at", { withTimezone: true }),
+    paymentOption: text("payment_option").notNull().default("deposit_invoice"),
     pricingTier: pricingTierEnum("pricing_tier"),
     quoteId: integer("quote_id").references(() => quotes.id),
+    remainingBalanceCents: integer("remaining_balance_cents")
+      .notNull()
+      .default(0),
     scheduledEndAt: timestamp("scheduled_end_at", { withTimezone: true }),
     scheduledStartAt: timestamp("scheduled_start_at", { withTimezone: true }),
     searchRadiusMiles: integer("search_radius_miles").notNull().default(5),
+    serviceDetailsJson: jsonb("service_details_json"),
     serviceSubscriptionId: integer("service_subscription_id"),
     serviceType: serviceTypeEnum("service_type").notNull(),
     startedAt: timestamp("started_at", { withTimezone: true }),
     status: orderStatusEnum("status").notNull().default("pending_payment"),
+    stripeBalanceInvoiceId: text("stripe_balance_invoice_id"),
+    stripeBalanceInvoiceUrl: text("stripe_balance_invoice_url"),
     stripePaymentIntentId: text("stripe_payment_intent_id"),
     subscriptionPeriodStart: timestamp("subscription_period_start", {
       withTimezone: true,

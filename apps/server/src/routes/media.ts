@@ -5,6 +5,7 @@ import {
   mediaAssets,
   orderMediaLinks,
   orders,
+  quoteRequests,
   serviceLegs,
   workers,
 } from "@callcastlecare/db/schema/index";
@@ -15,6 +16,7 @@ import type { Context } from "hono";
 import { isAdminUser } from "../lib/admin";
 import { requireUser, requireWorkerForUser } from "../lib/auth";
 import {
+  createBookingUploadStoragePath,
   createMediaStoragePath,
   getMediaUploadUrl,
   mediaValidation,
@@ -22,6 +24,7 @@ import {
 import { logger } from "../lib/logger";
 import type { AppEnv } from "../types";
 import {
+  bookingUploadRequestSchema,
   mediaAttachRequestSchema,
   mediaUploadUrlRequestSchema,
 } from "./schemas";
@@ -398,6 +401,99 @@ export const mediaRoutes = new Hono<AppEnv>()
         access: "private",
         storagePath,
         uploadUrl: getMediaUploadUrl(origin),
+      },
+      200
+    );
+  })
+  .post("/booking-upload", async (c) => {
+    const bucket = getMediaBucket(c);
+    if (!bucket) {
+      return c.json({ error: "media_not_configured" }, 503);
+    }
+
+    const body = await c.req.parseBody();
+    const { file } = body;
+    if (!(file instanceof File)) {
+      return c.json({ error: "Missing file" }, 400);
+    }
+
+    if (file.size > mediaValidation.bookingUploadMaxSizeBytes) {
+      return c.json({ error: "file_too_large" }, 413);
+    }
+
+    if (!mediaValidation.bookingUploadAllowedContentTypes.includes(file.type)) {
+      return c.json({ error: "invalid_content_type" }, 415);
+    }
+
+    const user = c.get("user");
+    const rawTrackingId =
+      typeof body.trackingId === "string" ? body.trackingId.trim() : "";
+    let trackingId = rawTrackingId;
+
+    if (trackingId) {
+      const parsedTracking =
+        bookingUploadRequestSchema.shape.trackingId.safeParse(trackingId);
+      if (!parsedTracking.success) {
+        return c.json({ error: "Invalid tracking id" }, 400);
+      }
+      const quoteRequest = await db.query.quoteRequests.findFirst({
+        columns: { id: true, status: true },
+        where: eq(quoteRequests.trackingId, trackingId),
+      });
+      const isActive =
+        quoteRequest &&
+        quoteRequest.status !== "abandoned" &&
+        quoteRequest.status !== "cancelled";
+      if (!isActive && !user) {
+        return c.json({ error: "Active quote request not found" }, 404);
+      }
+    } else if (user) {
+      const safeUserId = user.id
+        .replaceAll(/[^A-Za-z0-9_-]/gu, "")
+        .slice(0, 48);
+      trackingId = `user-${safeUserId}`;
+    } else {
+      return c.json({ error: "trackingId or session required" }, 401);
+    }
+
+    const extension = extensionFromContentType(file.type);
+    const storagePath = createBookingUploadStoragePath({
+      extension,
+      trackingId,
+    });
+
+    await bucket.put(storagePath, file, {
+      httpMetadata: { contentType: file.type },
+    });
+
+    const [asset] = await db
+      .insert(mediaAssets)
+      .values({
+        mediaType: "pressure_washing_intake",
+        metadataJson: {
+          contentType: file.type,
+          originalName: file.name,
+          size: file.size,
+          trackingId,
+        },
+        storagePath,
+      })
+      .returning();
+
+    if (!asset) {
+      return c.json({ error: "Failed to register uploaded media" }, 500);
+    }
+
+    logger.info(
+      { mediaAssetId: asset.id, storagePath, type: file.type },
+      "media:booking_upload:completed"
+    );
+
+    return c.json(
+      {
+        mediaAssetId: asset.id,
+        ok: true,
+        storagePath,
       },
       200
     );

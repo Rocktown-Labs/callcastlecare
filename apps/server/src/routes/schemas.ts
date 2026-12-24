@@ -10,6 +10,39 @@ export const updateCheckoutSettingsRequestSchema = z.object({
   allowCashCheckout: z.boolean(),
 });
 
+export const pressureWashingItemSchema = z.object({
+  carsMovedConfirmed: z.boolean().optional(),
+  drivewayPolygon: z
+    .array(
+      z.object({
+        lat: z.number().min(-90).max(90),
+        lng: z.number().min(-180).max(180),
+      })
+    )
+    .max(60)
+    .optional(),
+  drivewayPreset: z
+    .enum(["one-car", "two-car", "three-car", "not-sure"])
+    .nullable()
+    .optional(),
+  drivewaySqft: z.number().nonnegative().nullable().optional(),
+  drivewaySurface: z
+    .enum(["concrete", "asphalt", "pavers"])
+    .nullable()
+    .optional(),
+  gutterBrightening: z.boolean().optional(),
+  heavyStainTreatment: z.boolean().optional(),
+  houseSiding: z.string().trim().max(40).nullable().optional(),
+  houseSqft: z.number().nonnegative().nullable().optional(),
+  houseStories: z.enum(["1", "2", "3+"]).nullable().optional(),
+  patioSqft: z.number().nonnegative().max(5000).nullable().optional(),
+  photoMediaIds: z.array(z.number().int().positive()).max(20).optional(),
+  photoPaths: z.array(z.string().trim().min(1).max(500)).max(20).optional(),
+  prepChecklistAccepted: z.boolean().optional(),
+  scope: z.enum(["driveway", "house", "both"]),
+  spigotConfirmed: z.boolean().optional(),
+});
+
 export const checkoutPreviewItemSchema = z
   .object({
     bedding: z.enum(["none", "with-bedding"]).optional(),
@@ -26,6 +59,7 @@ export const checkoutPreviewItemSchema = z
       "laundry",
       "window_washing",
       "home_preorder",
+      "pressure_washing",
     ]),
     livingArea: z.number().int().positive().optional(),
     obstacles: z.string().trim().max(1000).optional(),
@@ -33,6 +67,7 @@ export const checkoutPreviewItemSchema = z
     paneCount: z.number().int().positive().optional(),
     pickupMode: z.enum(["outside", "knock"]).optional(),
     planId: z.string().min(1).optional(),
+    pressureWashing: pressureWashingItemSchema.optional(),
     propertyType: z.enum(["residential", "commercial"]).optional(),
     scheduledEndAt: z.string().datetime().optional(),
     scheduledStartAt: z.string().datetime().optional(),
@@ -379,4 +414,12 @@ export const adminOrderNoteRequestSchema = z.object({
 export const adminRefundRequestSchema = z.object({
   amountCents: z.number().int().positive().optional(),
   reason: z.string().trim().max(500).optional().or(z.literal("")),
+});
+
+export const adminSendBalanceInvoiceRequestSchema = z.object({
+  removeProvisionalStainFee: z.boolean().optional(),
+});
+
+export const bookingUploadRequestSchema = z.object({
+  trackingId: z.string().trim().min(8).max(128).optional(),
 });

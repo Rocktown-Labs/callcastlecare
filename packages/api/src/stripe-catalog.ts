@@ -1,9 +1,15 @@
 import { z } from "zod";
 
 import {
+  PRESSURE_WASHING_PLAN_PRICES,
+  getPressureWashingPlanLabel,
+} from "./pressure-washing";
+import type { PressureWashingPlanId } from "./pressure-washing";
+import {
   COMBO_SUBSCRIPTION_PRICES,
   LAUNDRY_PLAN_PRICES,
   LAWNCARE_PLAN_PRICES,
+  PRESSURE_WASHING_MEMBER_SEASONAL_CENTS,
   TECHNOLOGY_FEE_CENTS,
   TRAVEL_FEE_CONFIG,
   WINDOW_WASHING_SUBSCRIPTION_PRICES,
@@ -28,6 +34,7 @@ export const stripeCatalogItemSchema = z.object({
     "fee",
     "laundry",
     "lawncare",
+    "pressure_washing",
     "window_washing",
   ]),
   slug: z.string().min(1),
@@ -232,10 +239,14 @@ const productGroupLabels: Record<string, string> = {
   "bi-weekly-royal-duo": "Bi-Weekly Royal Duo",
   "crown-estate-trio": "Crown Estate Trio",
   "crown-estate-trio-deluxe": "Crown Estate Trio Deluxe",
+  "curb-reset": "Curb Reset",
+  "full-castle-exterior": "Full Castle Exterior",
   "groundskeeper-bi-weekly": "Groundskeeper Bi-Weekly",
   "groundskeeper-monthly": "Groundskeeper Monthly",
   "groundskeeper-one-time": "Groundskeeper One-Time",
+  "house-refresh": "House Refresh",
   "monthly-castle-care": "Monthly CastleCare",
+  "pressure-member-seasonal": "Pressure Washing Member Seasonal",
   "royal-pane": "Royal Pane",
   "royal-wash": "Royal Wash",
   "travel-fee": "Travel Fee",
@@ -251,6 +262,10 @@ export const getStripeCatalogProductKey = (
     "crown-estate-trio",
     "bi-weekly-royal-duo",
     "monthly-castle-care",
+    "pressure-member-seasonal",
+    "curb-reset",
+    "full-castle-exterior",
+    "house-refresh",
     "groundskeeper-bi-weekly",
     "groundskeeper-monthly",
     "groundskeeper-one-time",
@@ -591,6 +606,31 @@ export const defaultStripeCatalogItems = [
     serviceType: "combo",
     slug: "crown-estate-trio-deluxe-large",
   },
+  {
+    active: true,
+    amountCents: PRESSURE_WASHING_MEMBER_SEASONAL_CENTS,
+    currency: "usd",
+    description:
+      "Seasonal pressure washing member plan for a standard driveway and house soft wash.",
+    interval: "one_time",
+    name: "Pressure Washing Member Seasonal",
+    serviceType: "pressure_washing",
+    slug: "pressure-member-seasonal-standard",
+  },
+  ...(Object.keys(PRESSURE_WASHING_PLAN_PRICES) as PressureWashingPlanId[]).map(
+    (planId) => ({
+      active: true,
+      amountCents: PRESSURE_WASHING_PLAN_PRICES[planId],
+      currency: "usd",
+      description: planId.endsWith("-custom")
+        ? "Deposit for a custom pressure washing quote confirmed from photos."
+        : `Fixed pressure washing price for ${getPressureWashingPlanLabel(planId)}.`,
+      interval: "one_time" as const,
+      name: getPressureWashingPlanLabel(planId),
+      serviceType: "pressure_washing" as const,
+      slug: planId,
+    })
+  ),
   {
     active: true,
     amountCents: 5000,

@@ -1,23 +1,33 @@
 import {
   DRIVEWAY_CUSTOM_RATE_CENTS_PER_SQFT,
+  DRIVEWAY_SURFACES,
   DRIVEWAY_TIER_CENTS,
   getCheckoutDepositCents,
+  getDrivewayTierForSqft,
+  getHouseTier,
   GUTTER_BRIGHTENING_CENTS,
   HEAVY_STAIN_CENTS,
+  HOUSE_STORIES,
   PATIO_BASE_CENTS,
   PATIO_EXTRA_CENTS_PER_SQFT,
   PATIO_INCLUDED_SQFT,
+  PRESSURE_WASHING_PLAN_NAMES,
+  SIDING_TYPES,
   TECHNOLOGY_FEE_CENTS,
 } from "@callcastlecare/api";
 import type {
   DrivewayPreset,
+  DrivewaySurface,
   PressureWashingQuote,
   PressureWashingScope,
+  PressureWashingTier,
+  SidingType,
 } from "@callcastlecare/api";
 import { cn } from "@callcastlecare/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ImagePlus, Info, PhoneCall, X } from "lucide-react";
 import type { ChangeEvent } from "react";
+import { useState } from "react";
 
 import type { PropertyEstimate } from "@/components/home/use-radar-address-autocomplete";
 import {
@@ -36,6 +46,8 @@ import {
 import type { PressureWashingDraft } from "@/lib/pressure-washing/draft";
 import {
   addPressureWashingPhoto,
+  MAX_PRESSURE_WASHING_PHOTO_BYTES,
+  filterAvailablePressureWashingPhotos,
   getPressureWashingPhotoFile,
   removePressureWashingPhoto,
   usePressureWashingPhotoStoreVersion,
@@ -44,34 +56,70 @@ import {
 import { AerialDrawMap } from "./aerial-draw-map";
 import { PhotoThumbnail } from "./photo-thumbnail";
 
+const wholeDollarFormatter = new Intl.NumberFormat("en-US", {
+  currency: "USD",
+  maximumFractionDigits: 0,
+  minimumFractionDigits: 0,
+  style: "currency",
+});
+const centsFormatter = new Intl.NumberFormat("en-US", {
+  currency: "USD",
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 2,
+  style: "currency",
+});
+
 const formatCents = (cents: number) =>
-  new Intl.NumberFormat("en-US", {
-    currency: "USD",
-    maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
-    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
-    style: "currency",
-  }).format(cents / 100);
+  (cents % 100 === 0 ? wholeDollarFormatter : centsFormatter).format(
+    cents / 100
+  );
 
 const customRateLabel = `${formatCents(DRIVEWAY_CUSTOM_RATE_CENTS_PER_SQFT)} per sq ft`;
+
+const PhotoPreview = ({
+  file,
+  isUploaded,
+  label,
+}: {
+  file: File | undefined;
+  isUploaded: boolean;
+  label: string;
+}) => {
+  if (file) {
+    return <PhotoThumbnail file={file} label={label} />;
+  }
+  if (isUploaded) {
+    return (
+      <div className="flex aspect-square items-center justify-center p-2 text-center text-[11px] font-semibold text-emerald-700">
+        Uploaded
+      </div>
+    );
+  }
+  return (
+    <div className="flex aspect-square items-center justify-center p-2 text-center text-[11px] text-slate-500">
+      Add this photo again
+    </div>
+  );
+};
 
 const scopeOptions = [
   {
     description: "Driveway, front walkway, and porch.",
     id: "driveway",
     name: "Driveway",
-    plan: "Curb Reset",
+    plan: PRESSURE_WASHING_PLAN_NAMES.curbReset,
   },
   {
     description: "Soft wash for siding, trim, soffits, fascia, and foundation.",
     id: "house",
     name: "House",
-    plan: "House Refresh",
+    plan: PRESSURE_WASHING_PLAN_NAMES.houseRefresh,
   },
   {
     description: "Driveway and house together at a package price.",
     id: "both",
     name: "Both",
-    plan: "Full Castle Exterior",
+    plan: PRESSURE_WASHING_PLAN_NAMES.fullCastleExterior,
   },
 ] as const satisfies readonly {
   description: string;
@@ -95,22 +143,30 @@ const drivewayPresetOptions = [
   priceCents: number | null;
 }[];
 
-const surfaceOptions = [
-  { id: "concrete", label: "Concrete" },
-  { id: "asphalt", label: "Asphalt" },
-  { id: "pavers", label: "Pavers" },
-] as const;
+const surfaceLabels = {
+  asphalt: "Asphalt",
+  concrete: "Concrete",
+  pavers: "Pavers",
+} as const satisfies Record<DrivewaySurface, string>;
+const surfaceOptions = DRIVEWAY_SURFACES.map((id) => ({
+  id,
+  label: surfaceLabels[id],
+}));
 
-const sidingOptions = [
-  { id: "vinyl", label: "Vinyl" },
-  { id: "brick", label: "Brick" },
-  { id: "stucco", label: "Stucco" },
-  { id: "wood", label: "Wood" },
-  { id: "fiber-cement", label: "Fiber cement" },
-  { id: "other", label: "Other" },
-] as const;
+const sidingLabels = {
+  brick: "Brick",
+  "fiber-cement": "Fiber cement",
+  other: "Other",
+  stucco: "Stucco",
+  vinyl: "Vinyl",
+  wood: "Wood",
+} as const satisfies Record<SidingType, string>;
+const sidingOptions = SIDING_TYPES.map((id) => ({
+  id,
+  label: sidingLabels[id],
+}));
 
-const storyOptions = ["1", "2", "3+"] as const;
+const storyOptions = HOUSE_STORIES;
 
 const tierLabel = {
   custom: "Custom",
@@ -249,25 +305,47 @@ const PhotoSection = ({
   photos: PressureWashingDraft["photos"];
 }) => {
   usePressureWashingPhotoStoreVersion();
+  const [addMessage, setAddMessage] = useState("");
 
   const addFiles = (files: File[]) => {
-    // Drop entries whose file was lost on reload, then apply the cap before
-    // adding files to the in-memory store.
-    const kept = photos.filter(({ id }) => getPressureWashingPhotoFile(id));
+    // Keep photos that were already uploaded or still have an in-memory file,
+    // then apply the cap before adding new files.
+    const kept = filterAvailablePressureWashingPhotos(photos);
     const remaining = Math.max(0, MAX_PRESSURE_WASHING_PHOTOS - kept.length);
-    const added = files
-      .filter((file) => file.type.startsWith("image/") || file.type === "")
+    const imageFiles = files.filter(
+      (file) => file.type.startsWith("image/") || file.type === ""
+    );
+    const addedResults = imageFiles
       .slice(0, remaining)
       .map((file) => addPressureWashingPhoto(file));
+    const added = addedResults.filter(
+      (photo): photo is NonNullable<typeof photo> => Boolean(photo)
+    );
+    let nextMessage = "";
+    if (files.length > imageFiles.length) {
+      nextMessage = "Only image files can be added.";
+    } else if (imageFiles.length > remaining) {
+      nextMessage = `You can add up to ${MAX_PRESSURE_WASHING_PHOTOS} photos.`;
+    } else if (added.length < addedResults.length) {
+      nextMessage = `Some photos could not be added. Keep each photo under ${Math.round(
+        MAX_PRESSURE_WASHING_PHOTO_BYTES / (1024 * 1024)
+      )} MB.`;
+    }
+    setAddMessage(nextMessage);
     onChange([...kept, ...added]);
   };
 
   return (
     <Section title="Photos">
-      <p className="text-sm leading-6 text-slate-600">
-        Add at least 1 photo of the areas to wash. We use photos to confirm size
-        and stains.
-      </p>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm leading-6 text-slate-600">
+          Add at least 1 photo of the areas to wash. We use photos to confirm
+          size and stains.
+        </p>
+        <span className="shrink-0 text-xs font-semibold text-slate-500">
+          {photos.length} of {MAX_PRESSURE_WASHING_PHOTOS}
+        </span>
+      </div>
       <label className="flex h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-sm font-semibold text-slate-700 hover:border-lime-500">
         <ImagePlus className="size-4" />
         Add photos
@@ -287,18 +365,19 @@ const PhotoSection = ({
         <ul aria-label="Selected photos" className="grid grid-cols-3 gap-2">
           {photos.map((photo) => {
             const file = getPressureWashingPhotoFile(photo.id);
+            const isUploaded =
+              typeof photo.mediaAssetId === "number" &&
+              Boolean(photo.storagePath);
             return (
               <li
                 className="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
                 key={photo.id}
               >
-                {file ? (
-                  <PhotoThumbnail file={file} label={photo.name} />
-                ) : (
-                  <div className="flex aspect-square items-center justify-center p-2 text-center text-[11px] text-slate-500">
-                    Add this photo again
-                  </div>
-                )}
+                <PhotoPreview
+                  file={file}
+                  isUploaded={isUploaded}
+                  label={photo.name}
+                />
                 <button
                   aria-label={`Remove ${photo.name}`}
                   className="absolute right-1 top-1 flex size-8 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow"
@@ -315,8 +394,14 @@ const PhotoSection = ({
           })}
         </ul>
       ) : null}
+      {addMessage ? (
+        <p className="text-sm font-medium text-rose-600" role="alert">
+          {addMessage}
+        </p>
+      ) : null}
       <p className="text-xs text-slate-500">
-        Prototype: photos stay on this device for preview only.
+        Photos upload securely when you continue. We use them to confirm size
+        and staining before the final invoice.
       </p>
       <FieldError message={error} />
     </Section>
@@ -428,12 +513,12 @@ export const PressureWashingSummary = ({
   );
 };
 
-/**
- * Shared pressure washing configurator plus live price summary.
- * Rendered as-is in the Hero form and in the /book Details step.
- */
 const NO_ERRORS: Record<string, string> = {};
 
+/**
+ * Pressure washing configurator plus live price summary.
+ * Rendered in the /book wizard Details step only.
+ */
 // eslint-disable-next-line complexity -- One form with conditional driveway and house sections.
 export const PressureWashingConfigurator = ({
   address,
@@ -446,6 +531,20 @@ export const PressureWashingConfigurator = ({
 }: PressureWashingConfiguratorProps) => {
   const quote = getPressureWashingQuote(value);
   const measuredSqft = getMeasuredDrivewaySqft(value);
+  const measuredTier =
+    measuredSqft === null ? null : getDrivewayTierForSqft(measuredSqft);
+  const houseStories = value.house.stories;
+  const parsedHomeSqft = Number(value.house.homeSqft);
+  let houseTier: PressureWashingTier | null = null;
+  if (houseStories === "3+") {
+    houseTier = "custom";
+  } else if (
+    houseStories &&
+    Number.isFinite(parsedHomeSqft) &&
+    parsedHomeSqft > 0
+  ) {
+    houseTier = getHouseTier(parsedHomeSqft, houseStories);
+  }
   const showDriveway = includesDriveway(value);
   const showHouse = includesHouse(value);
 
@@ -478,7 +577,15 @@ export const PressureWashingConfigurator = ({
           <ChoiceButton
             isSelected={value.scope === option.id}
             key={option.id}
-            onClick={() => update({ scope: option.id })}
+            onClick={() =>
+              update({
+                addOns:
+                  option.id === "driveway"
+                    ? { ...value.addOns, gutterBrightening: false }
+                    : value.addOns,
+                scope: option.id,
+              })
+            }
           >
             <span className="block text-sm font-bold">{option.name}</span>
             <span className="mt-1 block text-[11px] font-semibold text-lime-700">
@@ -525,16 +632,16 @@ export const PressureWashingConfigurator = ({
               polygon={value.driveway.polygon}
             />
           )}
-          {measuredSqft !== null && quote?.drivewayTier ? (
+          {measuredSqft !== null && measuredTier ? (
             <p
               className="rounded-2xl bg-lime-50 p-3 text-sm font-semibold text-slate-950"
               data-testid="driveway-measured-tier"
             >
               {measuredSqft.toLocaleString()} sq ft measured.{" "}
-              {quote.drivewayTier === "custom"
+              {measuredTier === "custom"
                 ? `Over 1,000 sq ft is a custom quote at ${customRateLabel}.`
-                : `${tierLabel[quote.drivewayTier]} driveway: ${formatCents(
-                    DRIVEWAY_TIER_CENTS[quote.drivewayTier]
+                : `${tierLabel[measuredTier]} driveway: ${formatCents(
+                    DRIVEWAY_TIER_CENTS[measuredTier]
                   )}.`}
             </p>
           ) : null}
@@ -672,11 +779,11 @@ export const PressureWashingConfigurator = ({
             </div>
           </div>
           <FieldError message={errors["pw.homeSqft"] ?? errors["pw.stories"]} />
-          {quote?.houseTier ? (
+          {houseTier ? (
             <p className="rounded-2xl bg-lime-50 p-3 text-sm font-semibold">
-              {quote.houseTier === "custom"
+              {houseTier === "custom"
                 ? "3+ stories or over 3,000 sq ft is a custom quote."
-                : `${tierLabel[quote.houseTier]} house.`}
+                : `${tierLabel[houseTier]} house.`}
             </p>
           ) : null}
 
@@ -720,7 +827,9 @@ export const PressureWashingConfigurator = ({
                 />
               </label>
             ) : null}
-            <FieldError message={errors["pw.patioSqft"]} />
+            {value.addOns.patio ? (
+              <FieldError message={errors["pw.patioSqft"]} />
+            ) : null}
             {showHouse ? (
               <CheckRow
                 checked={value.addOns.gutterBrightening}

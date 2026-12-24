@@ -6,6 +6,7 @@ import {
   getLawncareLotTier,
   getLawncarePlanId,
   getScheduledWindowForSlot,
+  requiresUpfrontPayFull,
   STANDARD_DEPOSIT_CENTS,
 } from "@callcastlecare/api";
 import type { CheckoutPreviewRequest } from "@callcastlecare/api";
@@ -211,7 +212,13 @@ const applyCatalogPriceOverrides = (
   let { subtotalCents } = preview;
   let { totalCents } = preview;
   const lineItems = preview.lineItems.map((lineItem) => {
-    if (!lineItem.planId || !selectedPlans.has(lineItem.planId)) {
+    // Pressure washing prices are always recomputed from the submitted scope,
+    // sizes, and add-ons. Never let a stale catalog amount overwrite them.
+    if (
+      lineItem.itemKind === "pressure_washing" ||
+      !lineItem.planId ||
+      !selectedPlans.has(lineItem.planId)
+    ) {
       return lineItem;
     }
 
@@ -233,8 +240,23 @@ const applyCatalogPriceOverrides = (
     };
   });
 
-  return { ...preview, lineItems, subtotalCents, totalCents };
+  const depositCents = getCheckoutDepositCents(totalCents);
+  return {
+    ...preview,
+    depositCents,
+    lineItems,
+    remainingBalanceCents: totalCents - depositCents,
+    requiresFullPayment: requiresUpfrontPayFull(totalCents),
+    subtotalCents,
+    totalCents,
+  };
 };
+
+const formatCentsLabel = (cents: number) =>
+  `$${(cents / 100).toLocaleString("en-US", {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+  })}`;
 
 const getStripeLineItems = (
   lineItems: ReturnType<typeof computeCheckoutPreview>["lineItems"],
@@ -272,10 +294,26 @@ const getStripeCheckoutLineItems = (input: {
   paymentOption: ParsedCheckoutConfirm["paymentOption"];
   preview: ReturnType<typeof computeCheckoutPreview>;
 }) => {
-  if (!(input.hasRecurringCheckout || input.paymentOption === "pay_full")) {
+  if (input.hasRecurringCheckout || input.paymentOption === "pay_full") {
+    return getStripeLineItems(input.preview.lineItems, input.catalogRows);
+  }
+  if (input.paymentOption !== "deposit_invoice") {
     return;
   }
-  return getStripeLineItems(input.preview.lineItems, input.catalogRows);
+  const depositCents = getCheckoutDepositCents(input.preview.totalCents);
+  const remainingBalanceCents = Math.max(
+    0,
+    input.preview.totalCents - depositCents
+  );
+  return [
+    {
+      amountCents: depositCents,
+      currency: "usd",
+      description: `Booking deposit due today. Remaining balance of ${formatCentsLabel(remainingBalanceCents)} will be invoiced after service completion.`,
+      name: `CastleCare ${formatCentsLabel(depositCents)} Booking Deposit`,
+      quantity: 1,
+    },
+  ];
 };
 
 const getAddressLabel = (address: {
@@ -742,7 +780,63 @@ const getEpochDate = (value: unknown) =>
     ? new Date(value * 1000)
     : null;
 
+const handleOrderBalanceInvoiceEvent = async (event: StripeWebhookEvent) => {
+  const invoice = event.data.object;
+  const metadata = getObjectMetadata(invoice);
+  if (metadata?.type !== "order_remaining_balance") {
+    return false;
+  }
+
+  const orderId = Number(metadata.orderId);
+  if (!(Number.isInteger(orderId) && orderId > 0)) {
+    logger.warn(
+      { invoiceId: getStringField(invoice.id) },
+      "stripe_webhook:balance_invoice_order_missing"
+    );
+    return true;
+  }
+
+  const isPaid = event.type === "invoice.paid";
+  const [updatedOrder] = await db
+    .update(orders)
+    .set(
+      isPaid
+        ? {
+            balancePaidAt: new Date(),
+            balanceStatus: "paid",
+            updatedAt: new Date(),
+          }
+        : {
+            balanceStatus: "failed",
+            updatedAt: new Date(),
+          }
+    )
+    .where(eq(orders.id, orderId))
+    .returning({
+      assignedWorkerId: orders.assignedWorkerId,
+      id: orders.id,
+    });
+
+  logger.info(
+    {
+      balanceStatus: isPaid ? "paid" : "failed",
+      orderId,
+      orderUpdated: Boolean(updatedOrder),
+    },
+    "stripe_webhook:order_balance_invoice_updated"
+  );
+
+  if (isPaid && updatedOrder?.assignedWorkerId) {
+    await releasePendingWorkerPayouts(updatedOrder.assignedWorkerId);
+  }
+
+  return true;
+};
+
 const handleInvoiceEvent = async (event: StripeWebhookEvent) => {
+  if (await handleOrderBalanceInvoiceEvent(event)) {
+    return;
+  }
   const invoice = event.data.object;
   const stripeSubscriptionId = getStripeObjectId(invoice.subscription);
   if (!stripeSubscriptionId) {
@@ -1400,6 +1494,17 @@ const getCheckoutPricing = async (input: {
     catalogRows,
     planIds
   );
+  if (
+    !hasRecurringCheckout &&
+    adjustedPreview.requiresFullPayment &&
+    input.checkout.paymentOption !== "pay_full"
+  ) {
+    return {
+      error:
+        "This booking must be paid in full today. Choose Pay in full to continue.",
+      status: 409 as const,
+    } as const;
+  }
   const amountDueCents = getAmountDueCents({
     paymentOption: input.checkout.paymentOption,
     totalCents: adjustedPreview.totalCents,
@@ -1686,6 +1791,11 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
 
   const origin = getCheckoutOrigin(c);
   const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
+  const depositCents = getCheckoutDepositCents(pricing.preview.totalCents);
+  const remainingBalanceCents =
+    parsed.data.paymentOption === "pay_full"
+      ? 0
+      : Math.max(0, pricing.preview.totalCents - depositCents);
   let stripeCheckoutSession;
   try {
     const stripeCustomerId = await getOrCreateStripeCustomer({
@@ -1710,11 +1820,21 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
         checkoutMode: hasRecurringCheckout ? "subscription" : "payment",
         checkoutSessionId: String(checkoutSession.id),
         customerId: String(customer.id),
+        depositCents: String(
+          parsed.data.paymentOption === "pay_full"
+            ? pricing.preview.totalCents
+            : depositCents
+        ),
         paymentOption: parsed.data.paymentOption,
         planIds: pricing.planIds.join(","),
+        remainingBalanceCents: String(remainingBalanceCents),
         totalCents: String(pricing.preview.totalCents),
       },
       mode: hasRecurringCheckout ? "subscription" : "payment",
+      setupFutureUsage:
+        !hasRecurringCheckout && parsed.data.paymentOption === "deposit_invoice"
+          ? "off_session"
+          : undefined,
       stripeCustomerId,
       subscriptionMetadata: {
         billingInterval: pricing.recurringPlans[0]?.interval ?? "month",
@@ -2199,6 +2319,7 @@ export const checkoutRoutes = new Hono<AppEnv>()
 
     return c.json({ url: stripeCheckoutSession.url }, 200);
   })
+  // eslint-disable-next-line eslint/complexity -- Pre-existing provider verification flow with Stripe session recovery paths.
   .post("/provider/resume", async (c) => {
     const userResult = requireUser(c);
     if (userResult.error) {
@@ -2417,9 +2538,18 @@ export const checkoutRoutes = new Hono<AppEnv>()
       {
         address: resolvedAddress,
         addressId: resolvedAddressId,
+        amountDueCents: adjustedPreview.requiresFullPayment
+          ? adjustedPreview.totalCents
+          : adjustedPreview.depositCents,
+        depositCents: adjustedPreview.depositCents,
         lineItems: adjustedPreview.lineItems,
+        remainingBalanceCents: adjustedPreview.requiresFullPayment
+          ? 0
+          : adjustedPreview.remainingBalanceCents,
+        requiresFullPayment: adjustedPreview.requiresFullPayment,
         subtotalCents: adjustedPreview.subtotalCents,
         totalCents: adjustedPreview.totalCents,
+        travelFeeCents: adjustedPreview.travelFeeCents,
       },
       200
     );

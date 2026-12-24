@@ -1,5 +1,5 @@
 /**
- * Aerial imagery config for the pressure washing draw-over prototype.
+ * Aerial imagery config for the pressure washing draw-over map.
  *
  * Source: Arkansas GIS Office ADOP 2023 9-inch leaf-off orthoimagery
  * (`IMAGERY_9IN_2023`). Keyless, public state data, CORS enabled, cached
