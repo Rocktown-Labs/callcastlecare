@@ -33,7 +33,7 @@ const baseProfile: ProviderPortal["profile"] = {
   readiness: {
     equipmentWarnings: [],
     providedKitItems: [],
-    reasons: ["Resume on file."],
+    reasons: [{ text: "Resume on file.", tone: "ok" }],
     status: "ready_with_provided_kit",
   },
   serviceArea: { radiusMiles: 15, towns: ["Little Rock"] },

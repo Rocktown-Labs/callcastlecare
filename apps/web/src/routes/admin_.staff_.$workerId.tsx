@@ -204,13 +204,13 @@ const ProviderApplicationSection = ({
       {profile.readiness ? (
         <ul className="grid gap-1 text-sm text-slate-700">
           {profile.readiness.reasons.map((reason) => (
-            <li className="flex gap-2" key={reason}>
-              {profile.readiness?.status.startsWith("ready") ? (
+            <li className="flex gap-2" key={reason.text}>
+              {reason.tone === "ok" ? (
                 <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-lime-600" />
               ) : (
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
               )}
-              {reason}
+              {reason.text}
             </li>
           ))}
         </ul>

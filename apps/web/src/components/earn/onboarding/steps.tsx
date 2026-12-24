@@ -1044,13 +1044,13 @@ export const ReadinessSummary = ({
     <ReadinessBadge status={readiness.status} />
     <ul className="mt-4 space-y-2 text-sm leading-6 text-white/70">
       {readiness.reasons.map((reason) => (
-        <li className="flex gap-2" key={reason}>
-          {readiness.status.startsWith("ready") ? (
+        <li className="flex gap-2" key={reason.text}>
+          {reason.tone === "ok" ? (
             <Check className="mt-1 size-4 shrink-0 text-lime-300" />
           ) : (
             <AlertTriangle className="mt-1 size-4 shrink-0 text-amber-300" />
           )}
-          {reason}
+          {reason.text}
         </li>
       ))}
     </ul>

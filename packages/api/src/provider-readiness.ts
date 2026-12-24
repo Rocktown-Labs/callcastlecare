@@ -167,9 +167,24 @@ export const providerReadinessLabels: Record<ProviderReadinessStatus, string> =
     ready_with_provided_kit: "Ready With Provided Kit",
   };
 
+/** "ok" is a confirmed strength; "action" is something to fix or expect. */
+export interface ProviderReadinessReason {
+  text: string;
+  tone: "action" | "ok";
+}
+
+const okReason = (text: string): ProviderReadinessReason => ({
+  text,
+  tone: "ok",
+});
+const actionReason = (text: string): ProviderReadinessReason => ({
+  text,
+  tone: "action",
+});
+
 export interface ProviderReadinessResult {
   status: ProviderReadinessStatus;
-  reasons: string[];
+  reasons: ProviderReadinessReason[];
   equipmentWarnings: string[];
   providedKitItems: string[];
 }
@@ -244,7 +259,7 @@ export const evaluateProviderReadiness = (
         .filter((lane): lane is ProviderLane => lane !== null)
     ),
   ];
-  const reasons: string[] = [];
+  const reasons: ProviderReadinessReason[] = [];
   const equipmentWarnings: string[] = [];
   const providedKitItems: string[] = [];
   const equipment = input.equipment ?? {};
@@ -255,7 +270,7 @@ export const evaluateProviderReadiness = (
     return {
       equipmentWarnings,
       providedKitItems,
-      reasons: ["Pick at least one service lane."],
+      reasons: [actionReason("Pick at least one service lane.")],
       status: "not_yet",
     };
   }
@@ -280,17 +295,21 @@ export const evaluateProviderReadiness = (
       return {
         equipmentWarnings,
         providedKitItems,
-        reasons: missingBasics,
+        reasons: missingBasics.map(actionReason),
         status: "not_yet",
       };
     }
     const hasExperience = lanes.some((lane) => experienceFor(lane) >= 1);
     reasons.push(
-      "CastleCare supplies the van, equipment, and training for crew seats."
+      okReason(
+        "CastleCare supplies the van, equipment, and training for crew seats."
+      )
     );
     if (!hasExperience) {
       reasons.push(
-        "No paid experience listed yet. Crew training covers the basics."
+        actionReason(
+          "No paid experience listed yet. Crew training covers the basics."
+        )
       );
       return {
         equipmentWarnings,
@@ -300,7 +319,9 @@ export const evaluateProviderReadiness = (
       };
     }
     reasons.push(
-      "Prior field experience listed. Ready for a crew seat once one opens."
+      okReason(
+        "Prior field experience listed. Ready for a crew seat once one opens."
+      )
     );
     return {
       equipmentWarnings,
@@ -349,18 +370,22 @@ export const evaluateProviderReadiness = (
     return {
       equipmentWarnings,
       providedKitItems,
-      reasons: missingBasics,
+      reasons: missingBasics.map(actionReason),
       status: "not_yet",
     };
   }
 
   if (plannedPurchases.length > 0) {
     reasons.push(
-      `Plans to buy before first route: ${plannedPurchases.join(", ")}.`
+      actionReason(
+        `Plans to buy before first route: ${plannedPurchases.join(", ")}.`
+      )
     );
   }
   if (!input.hasInsurance) {
-    reasons.push("Confirm auto insurance before your first route block.");
+    reasons.push(
+      actionReason("Confirm auto insurance before your first route block.")
+    );
   }
 
   const newLanes = lanes.filter((lane) => experienceFor(lane) < 1);
@@ -369,19 +394,27 @@ export const evaluateProviderReadiness = (
 
   if (needsPressureTraining) {
     reasons.push(
-      "Pressure washing needs a safety and surface walkthrough before solo jobs."
+      actionReason(
+        "Pressure washing needs a safety and surface walkthrough before solo jobs."
+      )
     );
   }
   if (equipmentWarnings.length > 0) {
-    reasons.push("Equipment setup needs a fix before pressure washing jobs.");
+    reasons.push(
+      actionReason("Equipment setup needs a fix before pressure washing jobs.")
+    );
   }
   if (newLanes.length === lanes.length && !needsPressureTraining) {
     reasons.push(
-      "Less than a year of experience in your lanes. A short ride along comes first."
+      actionReason(
+        "Less than a year of experience in your lanes. A short ride along comes first."
+      )
     );
   } else if (newLanes.length > 0) {
     reasons.push(
-      `New to ${newLanes.map((lane) => providerLaneLabels[lane]).join(", ")}. Your first job there includes a quality check in.`
+      actionReason(
+        `New to ${newLanes.map((lane) => providerLaneLabels[lane]).join(", ")}. Your first job there includes a quality check in.`
+      )
     );
   }
 
@@ -400,7 +433,9 @@ export const evaluateProviderReadiness = (
 
   if (providedKitItems.length > 0) {
     reasons.push(
-      `CastleCare can supply ${providedKitItems.length} kit ${providedKitItems.length === 1 ? "item" : "items"} so you can start sooner.`
+      okReason(
+        `CastleCare can supply ${providedKitItems.length} kit ${providedKitItems.length === 1 ? "item" : "items"} so you can start sooner.`
+      )
     );
     return {
       equipmentWarnings,
@@ -411,7 +446,9 @@ export const evaluateProviderReadiness = (
   }
 
   if (newLanes.length === 0) {
-    reasons.push("Equipment, experience, and availability all check out.");
+    reasons.push(
+      okReason("Equipment, experience, and availability all check out.")
+    );
   }
   return { equipmentWarnings, providedKitItems, reasons, status: "ready_now" };
 };

@@ -6,6 +6,9 @@ import {
   normalizeProviderLane,
 } from "./provider-readiness";
 
+const reasonText = (result: ReturnType<typeof evaluateProviderReadiness>) =>
+  result.reasons.map((reason) => reason.text).join(" ");
+
 const allOwned = {
   ball_valve: "own",
   cargo_mat_buckets: "own",
@@ -145,8 +148,8 @@ describe("evaluateProviderReadiness", () => {
       workerPath: "contractor_1099",
     });
     expect(result.status).toBe("not_yet");
-    expect(result.reasons.join(" ")).toContain("vehicle");
-    expect(result.reasons.join(" ")).toContain("required equipment");
+    expect(reasonText(result)).toContain("vehicle");
+    expect(reasonText(result)).toContain("required equipment");
   });
 
   it("requires a resume for the field crew track", () => {
@@ -156,7 +159,7 @@ describe("evaluateProviderReadiness", () => {
       workerPath: "w2_applicant",
     });
     expect(result.status).toBe("not_yet");
-    expect(result.reasons.join(" ")).toContain("resume");
+    expect(reasonText(result)).toContain("resume");
   });
 
   it("lists the company kit for crew applicants and never needs their own gear", () => {
@@ -169,6 +172,25 @@ describe("evaluateProviderReadiness", () => {
     });
     expect(result.status).toBe("ready_with_provided_kit");
     expect(result.providedKitItems).toContain("Window Washing: Ladder");
+    expect(result.reasons.every((reason) => reason.tone === "ok")).toBe(true);
+  });
+
+  it("flags action reasons even when the overall status is ready", () => {
+    const result = evaluateProviderReadiness({
+      availabilityWindowCount: 2,
+      equipment: allOwned,
+      experienceYears: { "pressure-washing": 4 },
+      hasInsurance: false,
+      hasVehicle: true,
+      lanes: ["pressure-washing"],
+      pressureWashing: solidPressureSpecs,
+      workerPath: "contractor_1099",
+    });
+    expect(result.status).toBe("ready_now");
+    expect(result.reasons).toContainEqual({
+      text: "Confirm auto insurance before your first route block.",
+      tone: "action",
+    });
   });
 
   it("marks crew applicants with no experience as needs_training", () => {
