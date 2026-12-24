@@ -12,6 +12,7 @@ import {
   orderMediaLinks,
   orders,
   orderStatusHistory,
+  quoteRequests,
   serviceLegs,
   serviceSubscriptions,
 } from "@callcastlecare/db/schema/index";
@@ -43,6 +44,9 @@ const LAUNDRY_LEG_SEQUENCE = [
 
 const normalizeAddressComponent = (value: string) =>
   value.trim().replaceAll(/\s+/g, " ").toLowerCase();
+
+const normalizeEmail = (value: unknown) =>
+  typeof value === "string" ? value.trim().toLowerCase() : "";
 
 export const buildFormattedAddress = (input: {
   city: string;
@@ -414,12 +418,34 @@ export const finalizeCheckoutPayment = async (input: {
       : null;
   // Only media uploaded under this checkout's quote tracking id, or uploaded
   // by the authenticated customer who owns the checkout, may be attached.
-  const sessionCustomer = await db.query.customers.findFirst({
-    columns: { userId: true },
-    where: eq(customers.id, existingSession.customerId),
-  });
+  // Guest uploads have no uploader id, so they are trusted only when the quote
+  // request is bound to this checkout session and contact email.
+  const [sessionCustomer, boundQuoteRequest] = await Promise.all([
+    db.query.customers.findFirst({
+      columns: { userId: true },
+      where: eq(customers.id, existingSession.customerId),
+    }),
+    quoteTrackingId
+      ? db.query.quoteRequests.findFirst({
+          columns: { checkoutSessionId: true, contactEmail: true },
+          where: eq(quoteRequests.trackingId, quoteTrackingId),
+        })
+      : Promise.resolve(null),
+  ]);
   const uploaderUserId =
     typeof sessionCustomer?.userId === "string" ? sessionCustomer.userId : null;
+  const sessionContact =
+    sessionMetadata.contact && typeof sessionMetadata.contact === "object"
+      ? (sessionMetadata.contact as Record<string, unknown>)
+      : null;
+  const sessionContactEmail = normalizeEmail(sessionContact?.email);
+  const quoteRequestOwnsCheckout = Boolean(
+    quoteTrackingId &&
+    boundQuoteRequest &&
+    boundQuoteRequest.checkoutSessionId === existingSession.id &&
+    sessionContactEmail &&
+    normalizeEmail(boundQuoteRequest.contactEmail) === sessionContactEmail
+  );
 
   const { createdOrderIds, dispatchOrderIds, hasPaidHomePreorder } =
     await db.transaction(async (tx) => {
@@ -596,6 +622,7 @@ export const finalizeCheckoutPayment = async (input: {
                     return false;
                   }
                   const matchesQuote = Boolean(
+                    quoteRequestOwnsCheckout &&
                     quoteTrackingId &&
                     assetTrackingId === quoteTrackingId &&
                     asset.storagePath.startsWith(

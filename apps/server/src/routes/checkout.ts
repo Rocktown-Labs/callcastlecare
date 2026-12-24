@@ -1568,6 +1568,7 @@ const reserveCheckoutSession = (input: {
   planIds: string[];
   preview: ReturnType<typeof computeCheckoutPreview>;
   requestId: string;
+  quoteRequestId?: number;
   scheduledSlots: ScheduledCheckoutSlot[];
   trackingId?: string;
   travel: NonNullable<ReturnType<typeof getTrustedTravelEstimate>>;
@@ -1642,6 +1643,23 @@ const reserveCheckoutSession = (input: {
       .returning();
     if (!createdCheckoutSession) {
       throw new Error("Failed to create checkout session");
+    }
+
+    if (input.quoteRequestId && input.trackingId) {
+      // Bind the quote request to this checkout session so finalization can
+      // trust guest-uploaded intake media only for the bound quote/contact.
+      await tx
+        .update(quoteRequests)
+        .set({
+          checkoutSessionId: createdCheckoutSession.id,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(quoteRequests.id, input.quoteRequestId),
+            eq(quoteRequests.trackingId, input.trackingId)
+          )
+        );
     }
 
     await tx.insert(checkoutItems).values(
@@ -1788,6 +1806,30 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
     return c.json({ error: pricing.error }, pricing.status);
   }
 
+  let quoteRequestId: number | undefined;
+  if (parsed.data.trackingId) {
+    const quoteRequest = await db.query.quoteRequests.findFirst({
+      columns: { contactEmail: true, id: true, status: true },
+      where: eq(quoteRequests.trackingId, parsed.data.trackingId),
+    });
+    const isActive =
+      quoteRequest &&
+      quoteRequest.status !== "abandoned" &&
+      quoteRequest.status !== "cancelled";
+    if (!isActive) {
+      return c.json({ error: "Active quote request not found" }, 404);
+    }
+    const quoteEmail = quoteRequest.contactEmail?.trim().toLowerCase() ?? "";
+    const contactEmail = parsed.data.contact.email.trim().toLowerCase();
+    if (!quoteEmail || quoteEmail !== contactEmail) {
+      return c.json(
+        { error: "Quote request does not match checkout contact" },
+        409
+      );
+    }
+    quoteRequestId = quoteRequest.id;
+  }
+
   let checkoutSession;
   try {
     checkoutSession = await reserveCheckoutSession({
@@ -1799,6 +1841,7 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
       paymentOption: parsed.data.paymentOption,
       planIds: pricing.planIds,
       preview: pricing.preview,
+      quoteRequestId,
       requestId: c.get("requestId"),
       scheduledSlots: pricing.scheduledSlots,
       trackingId: parsed.data.trackingId,

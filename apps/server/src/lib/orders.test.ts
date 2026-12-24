@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   dbQueryCheckoutItems: vi.fn(),
   dbQueryCheckoutSession: vi.fn(),
   dbQueryCustomer: vi.fn(),
+  dbQueryQuoteRequest: vi.fn(),
   dbTransaction: vi.fn(),
   dispatchOrder: vi.fn(),
   eq: vi.fn(),
@@ -24,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   orderMediaLinks: {},
   orders: {},
   publishOutboxEvent: vi.fn(),
+  quoteRequests: {},
   sendEmail: vi.fn(),
   serviceLegs: {},
   txInsert: vi.fn(),
@@ -50,6 +52,9 @@ vi.mock("@callcastlecare/db", () => ({
       customers: {
         findFirst: mocks.dbQueryCustomer,
       },
+      quoteRequests: {
+        findFirst: mocks.dbQueryQuoteRequest,
+      },
     },
     transaction: mocks.dbTransaction,
   },
@@ -70,6 +75,7 @@ vi.mock("@callcastlecare/db/schema/index", () => ({
   orderMediaLinks: mocks.orderMediaLinks,
   orderStatusHistory: {},
   orders: mocks.orders,
+  quoteRequests: mocks.quoteRequests,
   serviceLegs: mocks.serviceLegs,
   serviceSubscriptions: {},
 }));
@@ -130,6 +136,7 @@ const checkoutSession = {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.dbQueryCheckoutSession.mockResolvedValue(checkoutSession);
+  mocks.dbQueryQuoteRequest.mockResolvedValue(null);
   mocks.dbQueryCustomer.mockResolvedValue({
     email: "arthur@camelot.test",
     firstName: "Arthur",
@@ -326,10 +333,15 @@ describe("finalizeCheckoutPayment", () => {
     mocks.dbQueryCheckoutSession.mockResolvedValue({
       ...checkoutSession,
       metadataJson: {
+        contact: { email: "Arthur@Camelot.test" },
         paymentOption: "deposit_invoice",
         quoteTrackingId: "quote-abc",
       },
       totalCents: 12_500,
+    });
+    mocks.dbQueryQuoteRequest.mockResolvedValue({
+      checkoutSessionId: 33,
+      contactEmail: "arthur@camelot.test",
     });
     mocks.dbQueryCustomer.mockResolvedValue({
       email: "arthur@camelot.test",
@@ -346,12 +358,13 @@ describe("finalizeCheckoutPayment", () => {
         metadataJson: {
           pressureWashing: {
             drivewayPreset: "one-car",
-            photoMediaIds: [101, 102, 103, 104],
+            photoMediaIds: [101, 102, 103, 104, 105],
             photoPaths: [
               "callcastlecare-media/quote-quote-abc/pressure_washing_intake/owned-a.jpg",
               "callcastlecare-media/quote-quote-other/pressure_washing_intake/foreign-b.jpg",
               "callcastlecare-media/quote-quote-abc/pressure_washing_intake/linked-c.jpg",
               "callcastlecare-media/quote-quote-abc/pressure_washing_intake/wrong-type-d.jpg",
+              "callcastlecare-media/quote-quote-abc/pressure_washing_intake/guest-owned-e.jpg",
             ],
             scope: "driveway",
           },
@@ -408,6 +421,16 @@ describe("finalizeCheckoutPayment", () => {
         storagePath:
           "callcastlecare-media/quote-quote-abc/pressure_washing_intake/wrong-type-d.jpg",
       },
+      {
+        id: 105,
+        mediaType: "pressure_washing_intake",
+        metadataJson: {
+          trackingId: "quote-abc",
+          uploadedByUserId: null,
+        },
+        storagePath:
+          "callcastlecare-media/quote-quote-abc/pressure_washing_intake/guest-owned-e.jpg",
+      },
     ]);
     mocks.txSelectOrderMediaLinks.mockResolvedValue([{ mediaAssetId: 103 }]);
 
@@ -420,15 +443,17 @@ describe("finalizeCheckoutPayment", () => {
     expect(mocks.orderInsertValues[0]).toMatchObject({
       paymentOption: "deposit_invoice",
       serviceDetailsJson: expect.objectContaining({
-        photoMediaIds: [101],
+        photoMediaIds: [101, 105],
         photoPaths: [
           "callcastlecare-media/quote-quote-abc/pressure_washing_intake/owned-a.jpg",
+          "callcastlecare-media/quote-quote-abc/pressure_washing_intake/guest-owned-e.jpg",
         ],
       }),
     });
     expect(mocks.orderMediaInsert).toHaveBeenCalledTimes(1);
     expect(mocks.orderMediaInsert).toHaveBeenCalledWith([
       { mediaAssetId: 101, orderId: 1 },
+      { mediaAssetId: 105, orderId: 1 },
     ]);
   });
 
@@ -436,10 +461,15 @@ describe("finalizeCheckoutPayment", () => {
     mocks.dbQueryCheckoutSession.mockResolvedValue({
       ...checkoutSession,
       metadataJson: {
+        contact: { email: "arthur@camelot.test" },
         paymentOption: "deposit_invoice",
         quoteTrackingId: "quote-abc",
       },
       totalCents: 12_500,
+    });
+    mocks.dbQueryQuoteRequest.mockResolvedValue({
+      checkoutSessionId: 33,
+      contactEmail: "arthur@camelot.test",
     });
     mocks.dbQueryCustomer.mockResolvedValue({
       email: "arthur@camelot.test",
@@ -490,6 +520,81 @@ describe("finalizeCheckoutPayment", () => {
     const result = await finalizeCheckoutPayment({
       checkoutSessionId: checkoutSession.id,
       stripePaymentIntentId: "pi_pw",
+    });
+
+    expect(result.createdOrderIds).toEqual([1]);
+    expect(mocks.orderInsertValues[0]).toMatchObject({
+      serviceDetailsJson: expect.objectContaining({
+        photoMediaIds: [],
+        photoPaths: [],
+      }),
+    });
+    expect(mocks.orderMediaInsert).not.toHaveBeenCalled();
+  });
+
+  it("rejects guest-uploaded intake media when the quote is not bound to this checkout contact", async () => {
+    mocks.dbQueryCheckoutSession.mockResolvedValue({
+      ...checkoutSession,
+      metadataJson: {
+        contact: { email: "arthur@camelot.test" },
+        paymentOption: "deposit_invoice",
+        quoteTrackingId: "quote-victim",
+      },
+      totalCents: 12_500,
+    });
+    mocks.dbQueryCustomer.mockResolvedValue({
+      email: "arthur@camelot.test",
+      firstName: "Arthur",
+      id: 22,
+      lastName: "Pendragon",
+      phone: "555-0100",
+      userId: null,
+    });
+    mocks.dbQueryQuoteRequest.mockResolvedValue({
+      checkoutSessionId: 999,
+      contactEmail: "arthur@camelot.test",
+    });
+    mocks.txQueryCheckoutItems.mockResolvedValue([
+      {
+        basePriceCents: 12_000,
+        itemKind: "pressure_washing",
+        metadataJson: {
+          pressureWashing: {
+            drivewayPreset: "one-car",
+            photoMediaIds: [301],
+            photoPaths: [
+              "callcastlecare-media/quote-quote-victim/pressure_washing_intake/victim.jpg",
+            ],
+            scope: "driveway",
+          },
+          serviceType: "pressure_washing",
+        },
+        scheduledEndAt: new Date("2026-09-01T16:00:00.000Z"),
+        scheduledStartAt: new Date("2026-09-01T14:00:00.000Z"),
+        timingType: "asap",
+        tipAmountCents: 0,
+        totalPriceCents: 12_000,
+      },
+    ]);
+    mocks.orderInsertReturning.mockReturnValue([
+      { id: 1, serviceType: "pressure_washing" },
+    ]);
+    mocks.txSelectMediaAssets.mockResolvedValue([
+      {
+        id: 301,
+        mediaType: "pressure_washing_intake",
+        metadataJson: {
+          trackingId: "quote-victim",
+          uploadedByUserId: null,
+        },
+        storagePath:
+          "callcastlecare-media/quote-quote-victim/pressure_washing_intake/victim.jpg",
+      },
+    ]);
+
+    const result = await finalizeCheckoutPayment({
+      checkoutSessionId: checkoutSession.id,
+      stripePaymentIntentId: "pi_pw_guest",
     });
 
     expect(result.createdOrderIds).toEqual([1]);

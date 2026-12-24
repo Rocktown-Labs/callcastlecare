@@ -29,10 +29,14 @@ const mocks = vi.hoisted(() => ({
     warn: vi.fn(),
   },
   ordersFindMany: vi.fn(),
+  quoteRequestsFindFirst: vi.fn(),
   retrieveStripeSession: vi.fn(),
   sendEmail: vi.fn(),
   stripeCatalogFindMany: vi.fn(),
   txInsert: vi.fn(),
+  txUpdate: vi.fn(),
+  txUpdateSet: vi.fn(),
+  txUpdateWhere: vi.fn(),
   userFindFirst: vi.fn(),
   verifyAddressWithRadar: vi.fn(),
   workersFindFirst: vi.fn(),
@@ -49,6 +53,7 @@ vi.mock("@callcastlecare/db", () => ({
       checkoutSessions: { findFirst: mocks.checkoutSessionFindFirst },
       customers: { findFirst: mocks.customerFindFirst },
       orders: { findMany: mocks.ordersFindMany },
+      quoteRequests: { findFirst: mocks.quoteRequestsFindFirst },
       stripeCatalogItems: { findMany: mocks.stripeCatalogFindMany },
       user: { findFirst: mocks.userFindFirst },
       workers: { findFirst: mocks.workersFindFirst },
@@ -78,7 +83,7 @@ vi.mock("@callcastlecare/db/schema/index", () => ({
   orderDisputes: { stripeDisputeId: "stripeDisputeId" },
   orders: { checkoutSessionId: "checkoutSessionId" },
   payouts: { id: "id" },
-  quoteRequests: { id: "id" },
+  quoteRequests: { id: "id", trackingId: "trackingId" },
   stripeCatalogItems: { id: "id" },
   stripeRefunds: { stripeRefundId: "stripeRefundId" },
   stripeWebhookEvents: { id: "id" },
@@ -236,6 +241,14 @@ beforeEach(() => {
     userId: "user_customer_1",
   });
   mocks.getOrCreateStripeCustomer.mockResolvedValue("cus_guest_1");
+  mocks.txUpdate.mockReturnValue({ set: mocks.txUpdateSet });
+  mocks.txUpdateSet.mockReturnValue({ where: mocks.txUpdateWhere });
+  mocks.txUpdateWhere.mockResolvedValue([]);
+  mocks.quoteRequestsFindFirst.mockResolvedValue({
+    contactEmail: "taylor@example.com",
+    id: 9,
+    status: "contact_captured",
+  });
   mocks.createStripeCheckoutSession.mockResolvedValue({
     id: "cs_test_pw",
     mode: "payment",
@@ -260,6 +273,7 @@ beforeEach(() => {
       query: {
         homeQuotes: { findFirst: vi.fn() },
       },
+      update: mocks.txUpdate,
     };
     return await (
       runTransaction as (tx: typeof transaction) => Promise<unknown>
@@ -320,6 +334,11 @@ describe("custom pressure washing quote checkout", () => {
       status: "pending_payment",
       totalCents: 8000,
     });
+    expect(mocks.txUpdate).toHaveBeenCalled();
+    expect(mocks.txUpdateSet).toHaveBeenCalledWith({
+      checkoutSessionId: 77,
+      updatedAt: expect.any(Date),
+    });
     expect(mocks.createStripeCheckoutSession).toHaveBeenCalledWith(
       expect.objectContaining({
         amountDueCents: 7500,
@@ -330,5 +349,36 @@ describe("custom pressure washing quote checkout", () => {
         setupFutureUsage: "off_session",
       })
     );
+  });
+
+  it("rejects a tracking id whose quote contact does not match the checkout contact", async () => {
+    mocks.quoteRequestsFindFirst.mockResolvedValue({
+      contactEmail: "victim@example.com",
+      id: 9,
+      status: "contact_captured",
+    });
+
+    const response = await buildGuestApp().request("/checkout/confirm", {
+      body: JSON.stringify({
+        address: "123 Main St, Little Rock, AR 72201",
+        contact: {
+          email: "attacker@example.com",
+          name: "Attacker",
+          phone: "5015550199",
+        },
+        items: [customQuoteItem],
+        paymentOption: "deposit_invoice",
+        trackingId: "quote-victim-1234",
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "Quote request does not match checkout contact",
+    });
+    expect(mocks.checkoutSessionValues).toHaveLength(0);
+    expect(mocks.createStripeCheckoutSession).not.toHaveBeenCalled();
   });
 });
