@@ -1,0 +1,1 @@
+ALTER TABLE "quote_requests" ADD COLUMN "access_token_hash" text;
