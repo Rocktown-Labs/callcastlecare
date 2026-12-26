@@ -5,7 +5,7 @@ import type { ServiceId } from "@/lib/catalog";
 import crewImage from "../../assets/images/hero-workers-bg.jpg";
 import laundryImage from "../../assets/images/laundry-pickup-van.png";
 import lawnImage from "../../assets/images/lawn-care-rider-night.png";
-import windowImage from "../../assets/images/window-washing-hero.png";
+import windowImage from "../../assets/images/window-washing-tile.png";
 
 export { default as heroImage } from "../../assets/images/hero-workers-bg.jpg";
 export { default as logoImage } from "../../assets/images/logo.png";
