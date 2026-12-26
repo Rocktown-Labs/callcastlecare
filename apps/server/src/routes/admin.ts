@@ -2392,7 +2392,7 @@ export const adminRoutes = new Hono<AppEnv>()
     logger.info(
       {
         adminEmail: c.get("user")?.email ?? null,
-        allowCashCheckout: parsed.data.allowCashCheckout,
+        allowCashCheckout: parsed.data.allowCashCheckout ?? null,
         homesEnabled: parsed.data.homesEnabled ?? null,
         requestId: c.get("requestId"),
       },

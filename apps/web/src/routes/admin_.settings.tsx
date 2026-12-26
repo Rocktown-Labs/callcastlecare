@@ -1,3 +1,4 @@
+import { HOME_PREORDER_DEPOSIT_CENTS } from "@callcastlecare/api";
 import { Badge } from "@callcastlecare/ui/components/badge";
 import { Button } from "@callcastlecare/ui/components/button";
 import { Input } from "@callcastlecare/ui/components/input";
@@ -38,6 +39,12 @@ interface CustomerProfile {
   lastName: string;
   phone?: string | null;
 }
+
+const homesDepositLabel = new Intl.NumberFormat("en-US", {
+  currency: "USD",
+  maximumFractionDigits: 0,
+  style: "currency",
+}).format(HOME_PREORDER_DEPOSIT_CENTS / 100);
 
 const getAdminSession = async () => {
   const response = await fetch(new URL("/api/v1/me", getServerUrl()), {
@@ -213,10 +220,7 @@ const AdminSettingsRoute = () => {
       const response = await fetch(
         new URL("/api/v1/admin/checkout/settings", getServerUrl()),
         {
-          body: JSON.stringify({
-            allowCashCheckout: checkoutSettings.allowCashCheckout,
-            homesEnabled,
-          }),
+          body: JSON.stringify({ homesEnabled }),
           credentials: "include",
           headers: { "Content-Type": "application/json" },
           method: "PUT",
@@ -227,10 +231,11 @@ const AdminSettingsRoute = () => {
         return;
       }
       const payload = (await response.json()) as { homesEnabled?: boolean };
-      setCheckoutSettings({
-        allowCashCheckout: checkoutSettings.allowCashCheckout,
-        homesEnabled: payload.homesEnabled === true,
-      });
+      setCheckoutSettings((current) =>
+        current
+          ? { ...current, homesEnabled: payload.homesEnabled === true }
+          : current
+      );
       toast.success(
         payload.homesEnabled === true
           ? "CastleCare Homes is now visible."
@@ -429,8 +434,8 @@ const AdminSettingsRoute = () => {
                       </p>
                       <p className="mt-1 text-xs leading-5 text-slate-500">
                         Not launched. Turning this on shows the Homes
-                        configurator and nav link, and accepts $5,000 preorder
-                        deposits.
+                        configurator and nav link, and accepts{" "}
+                        {homesDepositLabel} preorder deposits.
                       </p>
                     </div>
                     {checkoutSettings === null ? (

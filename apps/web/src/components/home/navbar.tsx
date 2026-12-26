@@ -121,12 +121,13 @@ export default function Navbar() {
               Earn
             </Link>
             {homesEnabled ? (
-              <a
+              <Link
                 className="text-sm font-medium text-white/75 transition-colors hover:text-lime-300"
-                href="/#homes"
+                hash="homes"
+                to="/"
               >
                 Homes
-              </a>
+              </Link>
             ) : null}
           </nav>
 
@@ -218,13 +219,14 @@ export default function Navbar() {
                 Earn
               </Link>
               {homesEnabled ? (
-                <a
+                <Link
                   className="rounded-full border border-white/10 px-4 py-3 text-base font-bold text-white/85"
-                  href="/#homes"
+                  hash="homes"
                   onClick={closeMenu}
+                  to="/"
                 >
                   Homes
-                </a>
+                </Link>
               ) : null}
               <Link onClick={closeMenu} search={{}} to="/book">
                 <Button className="mt-2 h-12 w-full rounded-full bg-lime-300 font-bold text-slate-950 hover:bg-lime-200">

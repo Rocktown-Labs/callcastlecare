@@ -205,6 +205,38 @@ describe("admin checkout settings", () => {
     });
   });
 
+  it("saves the Homes switch without touching the cash setting", async () => {
+    mocks.checkoutSettingsFindFirst.mockResolvedValue({
+      allowCashCheckout: false,
+    });
+
+    const response = await app.request("/admin/checkout/settings", {
+      body: JSON.stringify({ homesEnabled: true }),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      allowCashCheckout: false,
+      homesEnabled: true,
+    });
+    expect(mocks.insertValues).toHaveBeenCalledWith({
+      homesEnabled: true,
+      id: 1,
+    });
+  });
+
+  it("rejects an empty settings update", async () => {
+    const response = await app.request("/admin/checkout/settings", {
+      body: JSON.stringify({}),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+
+    expect(response.status).toBe(400);
+  });
+
   it("rejects a non-boolean Homes setting", async () => {
     const response = await app.request("/admin/checkout/settings", {
       body: JSON.stringify({ allowCashCheckout: true, homesEnabled: "on" }),

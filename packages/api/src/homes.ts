@@ -1,9 +1,15 @@
 import { z } from "zod";
 
+const homeModelIds = ["residential", "commercial", "multi-unit"] as const;
+const homeColorIds = ["white", "earth", "slate", "blue"] as const;
+
+/** Added to the home price when the customer wants an empty container. */
+export const HOME_EMPTY_CONTAINER_PRICE_CENTS = 800_000;
+
 export const homeConfigurationSchema = z.object({
-  color: z.enum(["white", "earth", "slate", "blue"]),
+  color: z.enum(homeColorIds),
   emptyContainer: z.boolean(),
-  model: z.enum(["residential", "commercial", "multi-unit"]),
+  model: z.enum(homeModelIds),
 });
 export type HomeConfiguration = z.infer<typeof homeConfigurationSchema>;
 export const homeModels = [
@@ -25,22 +31,41 @@ export const homeModels = [
     name: "Multi-Unit",
     priceCents: 8_500_000,
   },
-] as const;
+] as const satisfies readonly {
+  description: string;
+  id: (typeof homeModelIds)[number];
+  name: string;
+  priceCents: number;
+}[];
 export const homeColors = [
   { id: "white", name: "Standard White", priceCents: 0 },
   { id: "earth", name: "Earth Tone", priceCents: 50_000 },
   { id: "slate", name: "Modern Slate", priceCents: 50_000 },
   { id: "blue", name: "Colonial Blue", priceCents: 70_000 },
-] as const;
+] as const satisfies readonly {
+  id: (typeof homeColorIds)[number];
+  name: string;
+  priceCents: number;
+}[];
+const findCatalogEntry = <T extends { id: string }>(
+  entries: readonly T[],
+  id: string
+) => {
+  const entry = entries.find((item) => item.id === id);
+  if (!entry) {
+    // Never fall back to another option's price.
+    throw new Error(`Unknown CastleCare Homes option: ${id}`);
+  }
+  return entry;
+};
+
 export const getHomePriceCents = (input: HomeConfiguration) => {
   const configuration = homeConfigurationSchema.parse(input);
-  const model =
-    homeModels.find((item) => item.id === configuration.model) ?? homeModels[0];
-  const color =
-    homeColors.find((item) => item.id === configuration.color) ?? homeColors[0];
+  const model = findCatalogEntry(homeModels, configuration.model);
+  const color = findCatalogEntry(homeColors, configuration.color);
   return (
     model.priceCents +
     color.priceCents +
-    (configuration.emptyContainer ? 800_000 : 0)
+    (configuration.emptyContainer ? HOME_EMPTY_CONTAINER_PRICE_CENTS : 0)
   );
 };

@@ -1,6 +1,8 @@
 import { db } from "@callcastlecare/db";
 import { checkoutSettings } from "@callcastlecare/db/schema/index";
 
+import { logger } from "./logger";
+
 export interface FeatureSettings {
   homesEnabled: boolean;
 }
@@ -18,7 +20,8 @@ export const getFeatureSettings = async (): Promise<FeatureSettings> => {
       .from(checkoutSettings)
       .limit(1);
     return { homesEnabled: row?.homesEnabled === true };
-  } catch {
+  } catch (error) {
+    logger.warn({ err: error }, "feature_settings:read_failed");
     return { homesEnabled: false };
   }
 };

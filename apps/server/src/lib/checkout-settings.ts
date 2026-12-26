@@ -41,32 +41,29 @@ export const getAdminCheckoutSettings =
   };
 
 export const updateCheckoutSettings = async (input: {
-  allowCashCheckout: boolean;
+  allowCashCheckout?: boolean;
   homesEnabled?: boolean;
 }): Promise<AdminCheckoutSettings> => {
-  const homesUpdate =
-    input.homesEnabled === undefined
+  const update = {
+    ...(input.allowCashCheckout === undefined
       ? {}
-      : { homesEnabled: input.homesEnabled };
+      : { allowCashCheckout: input.allowCashCheckout }),
+    ...(input.homesEnabled === undefined
+      ? {}
+      : { homesEnabled: input.homesEnabled }),
+  };
   await db
     .insert(checkoutSettings)
-    .values({
-      allowCashCheckout: input.allowCashCheckout,
-      id: 1,
-      ...homesUpdate,
-    })
+    .values({ id: 1, ...update })
     .onConflictDoUpdate({
-      set: {
-        allowCashCheckout: input.allowCashCheckout,
-        updatedAt: new Date(),
-        ...homesUpdate,
-      },
+      set: { ...update, updatedAt: new Date() },
       target: checkoutSettings.id,
     });
 
-  const features = await getFeatureSettings();
+  // Report the saved values; read only the settings this update left alone.
+  const current = await getAdminCheckoutSettings();
   return {
-    allowCashCheckout: input.allowCashCheckout,
-    homesEnabled: features.homesEnabled,
+    allowCashCheckout: input.allowCashCheckout ?? current.allowCashCheckout,
+    homesEnabled: input.homesEnabled ?? current.homesEnabled,
   };
 };

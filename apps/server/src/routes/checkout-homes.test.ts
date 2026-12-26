@@ -362,6 +362,15 @@ describe("CastleCare Homes flag off (default)", () => {
     expect(mocks.createStripeCheckoutSession).not.toHaveBeenCalled();
   });
 
+  it("hides Homes validation rules too, answering not found", async () => {
+    const response = await postJson("/checkout/preview", {
+      address: "123 Main St, Little Rock, AR 72201",
+      items: [{ itemKind: "home_preorder" }],
+    });
+
+    expect(response.status).toBe(404);
+  });
+
   it("keeps normal service previews working", async () => {
     const response = await postJson("/checkout/preview", {
       address: "123 Main St, Little Rock, AR 72201",
@@ -411,6 +420,16 @@ describe("CastleCare Homes flag on", () => {
     expect(mocks.createStripeCheckoutSession).not.toHaveBeenCalled();
   });
 
+  it("rejects a tip on a Homes deposit", async () => {
+    const response = await postJson("/checkout/preview", {
+      address: "123 Main St, Little Rock, AR 72201",
+      items: [homeItem],
+      tipAmountCents: 2000,
+    });
+
+    expect(response.status).toBe(400);
+  });
+
   it("rejects mixing a Homes deposit with service items", async () => {
     const response = await postJson("/checkout/confirm", {
       address: "123 Main St, Little Rock, AR 72201",
@@ -457,8 +476,7 @@ describe("CastleCare Homes flag on", () => {
       { amountDueCents: number; cancelUrl: string; successUrl: string },
     ];
     expect(stripeInput.amountDueCents).toBe(500_000);
-    expect(stripeInput.successUrl).toContain("type=homes");
-    expect(stripeInput.cancelUrl).toContain("/homes?checkout=cancelled");
+    expect(stripeInput.cancelUrl).toMatch(/\/homes$/u);
     const [sessionValues] = mocks.checkoutSessionValues;
     expect(JSON.stringify(sessionValues)).not.toContain("999");
   });

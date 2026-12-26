@@ -7,10 +7,18 @@ import { z } from "zod";
 
 export const timingTypeSchema = z.enum(["asap", "scheduled"]);
 
-export const updateCheckoutSettingsRequestSchema = z.object({
-  allowCashCheckout: z.boolean(),
-  homesEnabled: z.boolean().optional(),
-});
+// Each switch saves only its own setting, so two quick toggles cannot
+// overwrite each other with a stale value.
+export const updateCheckoutSettingsRequestSchema = z
+  .object({
+    allowCashCheckout: z.boolean().optional(),
+    homesEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.allowCashCheckout !== undefined || value.homesEnabled !== undefined,
+    { message: "Provide at least one setting to update." }
+  );
 
 export const pressureWashingItemSchema = z.object({
   carsMovedConfirmed: z.boolean().optional(),
@@ -178,6 +186,16 @@ export const checkoutPreviewRequestSchema = z
         code: z.ZodIssueCode.custom,
         message: "Either address or addressId is required",
         path: ["address"],
+      });
+    }
+    if (
+      value.tipAmountCents &&
+      value.items.some((item) => item.itemKind === "home_preorder")
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Home deposits cannot include tips.",
+        path: ["tipAmountCents"],
       });
     }
   });

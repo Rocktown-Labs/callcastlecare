@@ -339,6 +339,8 @@ const normalizeTiming = (
 export interface ComputedCheckout {
   depositCents: number;
   hasCustomQuote: boolean;
+  /** Every item is a CastleCare Homes preorder deposit. */
+  isHomesOnly: boolean;
   lineItems: CheckoutPreviewLineItem[];
   remainingBalanceCents: number;
   requiresFullPayment: boolean;
@@ -455,11 +457,14 @@ export const computeCheckoutPreview = (
     });
   }
 
-  const tipAmountCents = Math.max(
-    0,
-    input.tipAmountCents ??
-      lineItems.reduce((sum, item) => sum + item.tipAmountCents, 0)
-  );
+  // Home deposits are fixed; the request schema also rejects tips for them.
+  const tipAmountCents = homesOnly
+    ? 0
+    : Math.max(
+        0,
+        input.tipAmountCents ??
+          lineItems.reduce((sum, item) => sum + item.tipAmountCents, 0)
+      );
   const hasItemTip = input.items.some((item) => item.tipAmountCents);
   if (tipAmountCents > 0 && !hasItemTip) {
     lineItems.push({
@@ -484,6 +489,7 @@ export const computeCheckoutPreview = (
   return {
     depositCents,
     hasCustomQuote,
+    isHomesOnly: homesOnly,
     lineItems,
     remainingBalanceCents: totalCents - depositCents,
     // Custom pressure washing quotes only collect the standard deposit today;

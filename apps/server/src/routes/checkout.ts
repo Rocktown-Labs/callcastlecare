@@ -210,10 +210,20 @@ const getCheckoutOrigin = (c: HonoContext) => {
  * CastleCare Homes is hidden unless enabled in admin settings. Any checkout
  * that carries a home preorder is answered as if the route did not exist.
  */
-const isHomesCheckoutBlocked = async (
-  items: Parameters<typeof hasHomePreorderItem>[0]
-) => {
-  if (!hasHomePreorderItem(items)) {
+const isHomesCheckoutBlocked = async (body: unknown) => {
+  // Checked on the raw body, before validation, so a disabled Homes request
+  // never reveals Homes-specific validation messages.
+  const items =
+    body && typeof body === "object" && "items" in body ? body.items : null;
+  const hasHomeItem =
+    Array.isArray(items) &&
+    items.some(
+      (item: unknown) =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        (item as { itemKind?: unknown }).itemKind === "home_preorder"
+    );
+  if (!hasHomeItem) {
     return false;
   }
   const features = await getFeatureSettings();
@@ -282,7 +292,7 @@ const applyCatalogPriceOverrides = (
   });
 
   // A home preorder deposit is always charged in full, never split again.
-  const homesOnly = isHomesOnlyCheckout(lineItems);
+  const homesOnly = preview.isHomesOnly;
   const depositCents = homesOnly
     ? totalCents
     : getCheckoutDepositCents(totalCents);
@@ -932,6 +942,54 @@ const handleInvoiceEvent = async (event: StripeWebhookEvent) => {
   });
 };
 
+/**
+ * A home preorder whose Stripe checkout never completes is released so it
+ * does not sit as pending forever. Best effort: never blocks the caller.
+ */
+const releasePendingHomePreorders = async (
+  where: { checkoutSessionId: number } | { stripeCheckoutSessionId: string }
+) => {
+  try {
+    const sessionRows =
+      "checkoutSessionId" in where
+        ? [{ id: where.checkoutSessionId }]
+        : await db
+            .select({ id: checkoutSessions.id })
+            .from(checkoutSessions)
+            .where(
+              eq(
+                checkoutSessions.stripeCheckoutSessionId,
+                where.stripeCheckoutSessionId
+              )
+            );
+    const sessionIds = sessionRows.map((row) => row.id);
+    if (sessionIds.length === 0) {
+      return;
+    }
+    const released = await db
+      .update(homePreorders)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(
+        and(
+          inArray(homePreorders.checkoutSessionId, sessionIds),
+          eq(homePreorders.status, "pending_payment")
+        )
+      )
+      .returning({ homeQuoteId: homePreorders.homeQuoteId });
+    const quoteIds = released.flatMap((row) =>
+      row.homeQuoteId ? [row.homeQuoteId] : []
+    );
+    if (quoteIds.length > 0) {
+      await db
+        .update(homeQuotes)
+        .set({ status: "expired", updatedAt: new Date() })
+        .where(inArray(homeQuotes.id, quoteIds));
+    }
+  } catch (error) {
+    logger.warn({ err: error, ...where }, "homes:preorder_release_failed");
+  }
+};
+
 const handleCheckoutSessionExpired = async (event: StripeWebhookEvent) => {
   const stripeSessionId =
     typeof event.data.object.id === "string" ? event.data.object.id : null;
@@ -948,6 +1006,9 @@ const handleCheckoutSessionExpired = async (event: StripeWebhookEvent) => {
       updatedAt: new Date(),
     })
     .where(eq(checkoutSessions.stripeCheckoutSessionId, stripeSessionId));
+  await releasePendingHomePreorders({
+    stripeCheckoutSessionId: stripeSessionId,
+  });
 
   logger.info(
     { stripeCheckoutSessionId: stripeSessionId },
@@ -1828,13 +1889,12 @@ const validateCheckoutPaymentOption = async (input: ParsedCheckoutConfirm) => {
 // eslint-disable-next-line complexity -- Checkout confirmation keeps validation, pricing, and payment setup in one auditable flow.
 const handleCheckoutConfirm = async (c: HonoContext) => {
   const body = await c.req.json();
+  if (await isHomesCheckoutBlocked(body)) {
+    return c.json({ error: "Not found" }, 404);
+  }
   const parsed = checkoutConfirmRequestSchema.safeParse(body);
   if (!parsed.success) {
     return c.json({ error: parsed.error.flatten() }, 400);
-  }
-
-  if (await isHomesCheckoutBlocked(parsed.data.items)) {
-    return c.json({ error: "Not found" }, 404);
   }
 
   const paymentValidation = await validateCheckoutPaymentOption(parsed.data);
@@ -1953,8 +2013,8 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
   }
 
   const origin = getCheckoutOrigin(c);
-  const homesOnly = isHomesOnlyCheckout(parsed.data.items);
-  const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}${homesOnly ? "&type=homes" : ""}`;
+  const homesOnly = pricing.preview.isHomesOnly;
+  const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
   const depositCents = getCheckoutDepositCents(pricing.preview.totalCents);
   const remainingBalanceCents =
     parsed.data.paymentOption === "pay_full"
@@ -1970,7 +2030,7 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
     stripeCheckoutSession = await createStripeCheckoutSession({
       amountDueCents: pricing.amountDueCents,
       cancelUrl: homesOnly
-        ? `${origin}/homes?checkout=cancelled`
+        ? `${origin}/homes`
         : `${origin}/book?checkout=cancelled`,
       checkoutSessionId: checkoutSession.id,
       customerEmail: parsed.data.contact.email,
@@ -2016,6 +2076,11 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
       .update(checkoutSessions)
       .set({ status: "failed", updatedAt: new Date() })
       .where(eq(checkoutSessions.id, checkoutSession.id));
+    if (homesOnly) {
+      await releasePendingHomePreorders({
+        checkoutSessionId: checkoutSession.id,
+      });
+    }
     logger.error(
       {
         checkoutSessionId: checkoutSession.id,
@@ -2639,12 +2704,12 @@ export const checkoutRoutes = new Hono<AppEnv>()
   })
   .post("/preview", async (c) => {
     const body = await c.req.json();
+    if (await isHomesCheckoutBlocked(body)) {
+      return c.json({ error: "Not found" }, 404);
+    }
     const parsed = checkoutPreviewRequestSchema.safeParse(body);
     if (!parsed.success) {
       return c.json({ error: parsed.error.flatten() }, 400);
-    }
-    if (await isHomesCheckoutBlocked(parsed.data.items)) {
-      return c.json({ error: "Not found" }, 404);
     }
 
     let resolvedAddress: string | null = null;

@@ -1,5 +1,6 @@
 import { HOME_PREORDER_DEPOSIT_CENTS } from "@callcastlecare/api";
 import {
+  HOME_EMPTY_CONTAINER_PRICE_CENTS,
   homeModels,
   homeColors,
   getHomePriceCents,
@@ -14,14 +15,31 @@ import { useEffect, useState } from "react";
 import { useHomeFeatures } from "@/lib/home-features";
 import { getServerUrl } from "@/lib/server-url";
 
-const money = (cents: number) =>
-  new Intl.NumberFormat("en-US", {
-    currency: "USD",
-    maximumFractionDigits: 0,
-    style: "currency",
-  }).format(cents / 100);
+const currencyFormatter = new Intl.NumberFormat("en-US", {
+  currency: "USD",
+  maximumFractionDigits: 0,
+  style: "currency",
+});
+const money = (cents: number) => currencyFormatter.format(cents / 100);
 const storageKey = "castlecare-home-cart-v1";
 const depositLabel = money(HOME_PREORDER_DEPOSIT_CENTS);
+
+const clearStoredCart = () => {
+  try {
+    localStorage.removeItem(storageKey);
+  } catch {
+    /* Nothing stored to clear. */
+  }
+};
+
+const getCheckoutErrorMessage = (status: number, error: unknown) => {
+  if (status === 422) {
+    return "We could not verify that delivery address. Check the street, city, state, and ZIP, then try again.";
+  }
+  return typeof error === "string"
+    ? error
+    : "Please check your contact details and address.";
+};
 
 export default function PropertiesSection() {
   const homesEnabled = useHomeFeatures();
@@ -34,7 +52,13 @@ export default function PropertiesSection() {
   const [busy, setBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   useEffect(() => {
+    // Restore the saved cart after hydration; deferred so the effect body
+    // does not set state synchronously (React Compiler rule).
+    let active = true;
     queueMicrotask(() => {
+      if (!active) {
+        return;
+      }
       try {
         const raw = localStorage.getItem(storageKey);
         if (raw) {
@@ -48,6 +72,9 @@ export default function PropertiesSection() {
         /* An unavailable browser store does not prevent checkout. */
       }
     });
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => {
     if (homesEnabled && window.location.hash === "#homes") {
@@ -57,6 +84,7 @@ export default function PropertiesSection() {
   const change = (next: HomeConfiguration) => {
     setConfiguration(next);
     setInCart(false);
+    clearStoredCart();
   };
   const addToCart = () => {
     setInCart(true);
@@ -71,6 +99,7 @@ export default function PropertiesSection() {
   }
   const model =
     homeModels.find((item) => item.id === configuration.model) ?? homeModels[0];
+  const homePriceCents = getHomePriceCents(configuration);
   return (
     <section
       id="homes"
@@ -152,7 +181,7 @@ export default function PropertiesSection() {
                 }
               />
               <span>
-                Empty container: +$8,000
+                Empty container: +{money(HOME_EMPTY_CONTAINER_PRICE_CENTS)}
                 <span className="block text-sm text-slate-400">
                   Additional space for customization
                 </span>
@@ -164,7 +193,7 @@ export default function PropertiesSection() {
             <dl className="my-6 space-y-3">
               <div className="flex justify-between">
                 <dt>Configured price</dt>
-                <dd>{money(getHomePriceCents(configuration))}</dd>
+                <dd>{money(homePriceCents)}</dd>
               </div>
               <div className="flex justify-between text-lime-300">
                 <dt>Preorder deposit due today</dt>
@@ -172,12 +201,7 @@ export default function PropertiesSection() {
               </div>
               <div className="flex justify-between text-sm text-slate-400">
                 <dt>Remaining balance</dt>
-                <dd>
-                  {money(
-                    getHomePriceCents(configuration) -
-                      HOME_PREORDER_DEPOSIT_CENTS
-                  )}
-                </dd>
+                <dd>{money(homePriceCents - HOME_PREORDER_DEPOSIT_CENTS)}</dd>
               </div>
             </dl>
             {inCart ? (
@@ -218,9 +242,7 @@ export default function PropertiesSection() {
                     };
                     if (!response.ok || !payload.checkoutUrl) {
                       throw new Error(
-                        typeof payload.error === "string"
-                          ? payload.error
-                          : "Please check your contact details and address."
+                        getCheckoutErrorMessage(response.status, payload.error)
                       );
                     }
                     window.location.assign(payload.checkoutUrl);
@@ -275,11 +297,7 @@ export default function PropertiesSection() {
                   variant="outline"
                   onClick={() => {
                     setInCart(false);
-                    try {
-                      localStorage.removeItem(storageKey);
-                    } catch {
-                      /* Nothing stored to clear. */
-                    }
+                    clearStoredCart();
                   }}
                 >
                   Remove from cart
