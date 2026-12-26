@@ -52,12 +52,12 @@ export default function Navbar() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-20 items-center justify-between">
           <Link
-            aria-label="CallCastleCare home"
+            aria-label="CastleCare home"
             className="flex items-center"
             to="/"
           >
             <Image
-              alt="CallCastleCare"
+              alt="CastleCare"
               className="h-11 w-auto sm:h-12"
               height={100}
               priority

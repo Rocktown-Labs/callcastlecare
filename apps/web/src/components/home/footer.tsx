@@ -57,9 +57,9 @@ export default function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-6">
           <div className="lg:col-span-2">
-            <Link aria-label="CallCastleCare home" to="/">
+            <Link aria-label="CastleCare home" to="/">
               <Image
-                alt="CallCastleCare"
+                alt="CastleCare"
                 className="h-14 w-auto"
                 height={100}
                 src="/callcastlecare/brand/castlecare-250-100-trans.png"
@@ -115,7 +115,7 @@ export default function Footer() {
         </div>
 
         <div className="mt-12 flex flex-col justify-between gap-3 border-t border-white/5 pt-6 text-xs text-white/30 md:flex-row">
-          <p>&copy; {new Date().getFullYear()} CallCastleCare.</p>
+          <p>&copy; {new Date().getFullYear()} CastleCare.</p>
           <a
             className="transition-colors hover:text-lime-300"
             href="https://www.rocktownlabs.com"
