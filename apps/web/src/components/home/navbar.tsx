@@ -5,6 +5,7 @@ import { Image } from "@unpic/react";
 import { ChevronDown, Menu, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import { useHomeFeatures } from "@/lib/home-features";
 import { serviceCatalog } from "@/lib/service-catalog";
 
 const sectionLinks = [
@@ -13,6 +14,7 @@ const sectionLinks = [
 
 export default function Navbar() {
   const { pathname } = useLocation();
+  const homesEnabled = useHomeFeatures();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState("");
@@ -118,6 +120,14 @@ export default function Navbar() {
             >
               Earn
             </Link>
+            {homesEnabled ? (
+              <a
+                className="text-sm font-medium text-white/75 transition-colors hover:text-lime-300"
+                href="/#homes"
+              >
+                Homes
+              </a>
+            ) : null}
           </nav>
 
           <div className="hidden items-center gap-3 md:flex">
@@ -207,6 +217,15 @@ export default function Navbar() {
               >
                 Earn
               </Link>
+              {homesEnabled ? (
+                <a
+                  className="rounded-full border border-white/10 px-4 py-3 text-base font-bold text-white/85"
+                  href="/#homes"
+                  onClick={closeMenu}
+                >
+                  Homes
+                </a>
+              ) : null}
               <Link onClick={closeMenu} search={{}} to="/book">
                 <Button className="mt-2 h-12 w-full rounded-full bg-lime-300 font-bold text-slate-950 hover:bg-lime-200">
                   Get started

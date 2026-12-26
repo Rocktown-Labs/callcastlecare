@@ -40,7 +40,7 @@ import {
 } from "../lib/admin-order-groups";
 import type { AdminOrderStatus } from "../lib/admin-order-groups";
 import {
-  getCheckoutSettings,
+  getAdminCheckoutSettings,
   updateCheckoutSettings,
 } from "../lib/checkout-settings";
 import { resolvePressureWashingDetails } from "../lib/domain/checkout";
@@ -2369,7 +2369,7 @@ export const adminRoutes = new Hono<AppEnv>()
       return adminError;
     }
 
-    const settings = await getCheckoutSettings();
+    const settings = await getAdminCheckoutSettings();
     return c.json(settings, 200);
   })
   .put("/checkout/settings", async (c) => {
@@ -2386,12 +2386,14 @@ export const adminRoutes = new Hono<AppEnv>()
 
     const settings = await updateCheckoutSettings({
       allowCashCheckout: parsed.data.allowCashCheckout,
+      homesEnabled: parsed.data.homesEnabled,
     });
 
     logger.info(
       {
         adminEmail: c.get("user")?.email ?? null,
         allowCashCheckout: parsed.data.allowCashCheckout,
+        homesEnabled: parsed.data.homesEnabled ?? null,
         requestId: c.get("requestId"),
       },
       "admin:checkout_settings_updated"

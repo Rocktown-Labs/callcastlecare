@@ -22,8 +22,27 @@ import {
   getRecurringServiceUnits,
   requiresUpfrontPayFull,
 } from "@callcastlecare/api";
+import {
+  getHomePriceCents,
+  homeConfigurationSchema,
+  homeModels,
+} from "@callcastlecare/api/homes";
+import type { HomeConfiguration } from "@callcastlecare/api/homes";
 
 type PricingTier = "custom" | "large" | "medium" | "small";
+
+const getHomeModelName = (configuration: HomeConfiguration) =>
+  homeModels.find((model) => model.id === configuration.model)?.name ??
+  configuration.model;
+
+export const hasHomePreorderItem = (
+  items: readonly Pick<CheckoutPreviewItemInput, "itemKind">[]
+) => items.some((item) => item.itemKind === "home_preorder");
+
+export const isHomesOnlyCheckout = (
+  items: readonly Pick<CheckoutPreviewItemInput, "itemKind">[]
+) =>
+  items.length > 0 && items.every((item) => item.itemKind === "home_preorder");
 
 export type CheckoutServiceType =
   | "lawncare"
@@ -162,6 +181,7 @@ interface ParsedPlanPrice {
   pricingTier?: PricingTier;
   serviceType?: "combo" | CheckoutServiceType;
   serviceUnits?: ReturnType<typeof getRecurringServiceUnits>;
+  homeConfiguration?: HomeConfiguration;
   pressureWashingMetadata?: Record<string, unknown>;
   windowWashingQuote?: ReturnType<typeof calculateWindowWashingQuote>;
 }
@@ -238,9 +258,11 @@ const parsePlanPrice = (item: CheckoutPreviewItemInput): ParsedPlanPrice => {
   }
 
   if (item.itemKind === "home_preorder") {
+    const configuration = homeConfigurationSchema.parse(item.homeConfiguration);
     return {
       basePriceCents: HOME_PREORDER_DEPOSIT_CENTS,
-      label: "Home Project Deposit",
+      homeConfiguration: configuration,
+      label: `CastleCare Homes ${getHomeModelName(configuration)} preorder deposit`,
     };
   }
 
@@ -352,7 +374,13 @@ const getCheckoutLineItem = (
     label: parsed.label,
     metadata: {
       comboServiceTypes: parsed.comboServiceTypes ?? null,
-      homeQuoteId: item.homeQuoteId ?? null,
+      homeConfiguration: parsed.homeConfiguration ?? null,
+      // Set only by the server when the checkout session is reserved; a
+      // client-supplied quote id could point at another customer's quote.
+      homeQuoteId: null,
+      homeTotalPriceCents: parsed.homeConfiguration
+        ? getHomePriceCents(parsed.homeConfiguration)
+        : null,
       planId: item.planId ?? null,
       pressureWashing: parsed.pressureWashingMetadata ?? null,
       pricingTier: parsed.pricingTier ?? null,
@@ -386,20 +414,24 @@ export const computeCheckoutPreview = (
     (sum, item) => sum + item.basePriceCents * item.quantity,
     0
   );
-  const technologyFeeCents = TECHNOLOGY_FEE_CENTS;
-  lineItems.push({
-    basePriceCents: technologyFeeCents,
-    itemKind: "lawncare",
-    label: "Technology fee",
-    metadata: { serviceType: "fee" },
-    planId: "technology-fee",
-    quantity: 1,
-    tipAmountCents: 0,
-    totalPriceCents: technologyFeeCents,
-  });
+  // A home preorder is a fixed deposit: service fees and travel never apply.
+  const homesOnly = isHomesOnlyCheckout(input.items);
+  const technologyFeeCents = homesOnly ? 0 : TECHNOLOGY_FEE_CENTS;
+  if (!homesOnly) {
+    lineItems.push({
+      basePriceCents: technologyFeeCents,
+      itemKind: "lawncare",
+      label: "Technology fee",
+      metadata: { serviceType: "fee" },
+      planId: "technology-fee",
+      quantity: 1,
+      tipAmountCents: 0,
+      totalPriceCents: technologyFeeCents,
+    });
+  }
 
   const resolvedTravel = getResolvedTravel(input);
-  const travelFeeCents = resolvedTravel.feeCents;
+  const travelFeeCents = homesOnly ? 0 : resolvedTravel.feeCents;
   if (travelFeeCents > 0) {
     lineItems.push({
       basePriceCents: travelFeeCents,
@@ -444,7 +476,10 @@ export const computeCheckoutPreview = (
 
   const totalCents =
     subtotalCents + technologyFeeCents + travelFeeCents + tipAmountCents;
-  const depositCents = getCheckoutDepositCents(totalCents);
+  // The whole home preorder deposit is due today.
+  const depositCents = homesOnly
+    ? totalCents
+    : getCheckoutDepositCents(totalCents);
 
   return {
     depositCents,
@@ -453,7 +488,8 @@ export const computeCheckoutPreview = (
     remainingBalanceCents: totalCents - depositCents,
     // Custom pressure washing quotes only collect the standard deposit today;
     // the final price is confirmed from photos before invoicing the balance.
-    requiresFullPayment: !hasCustomQuote && requiresUpfrontPayFull(totalCents),
+    requiresFullPayment:
+      homesOnly || (!hasCustomQuote && requiresUpfrontPayFull(totalCents)),
     subtotalCents,
     technologyFeeCents,
     tipAmountCents,

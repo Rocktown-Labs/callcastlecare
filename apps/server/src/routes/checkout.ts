@@ -10,6 +10,10 @@ import {
   STANDARD_DEPOSIT_CENTS,
 } from "@callcastlecare/api";
 import type { CheckoutPreviewRequest } from "@callcastlecare/api";
+import {
+  getHomePriceCents,
+  homeConfigurationSchema,
+} from "@callcastlecare/api/homes";
 import { auth } from "@callcastlecare/auth";
 import {
   getOtpEmailContent,
@@ -54,8 +58,11 @@ import {
   computeCheckoutPreview,
   getComboPricingTier,
   getComboServiceTypes,
+  hasHomePreorderItem,
+  isHomesOnlyCheckout,
   isRecurringCheckoutItem,
 } from "../lib/domain/checkout";
+import { getFeatureSettings } from "../lib/feature-settings";
 import { sendEmail } from "../lib/integrations/email";
 import { verifyAddressWithRadar } from "../lib/integrations/radar";
 import { lookupPropertyWithRentCast } from "../lib/integrations/rentcast";
@@ -199,6 +206,20 @@ const getCheckoutOrigin = (c: HonoContext) => {
   return requestOrigin;
 };
 
+/**
+ * CastleCare Homes is hidden unless enabled in admin settings. Any checkout
+ * that carries a home preorder is answered as if the route did not exist.
+ */
+const isHomesCheckoutBlocked = async (
+  items: Parameters<typeof hasHomePreorderItem>[0]
+) => {
+  if (!hasHomePreorderItem(items)) {
+    return false;
+  }
+  const features = await getFeatureSettings();
+  return !features.homesEnabled;
+};
+
 const getAmountDueCents = (input: {
   paymentOption: "deposit_cash" | "deposit_invoice" | "pay_full";
   totalCents: number;
@@ -260,7 +281,11 @@ const applyCatalogPriceOverrides = (
     };
   });
 
-  const depositCents = getCheckoutDepositCents(totalCents);
+  // A home preorder deposit is always charged in full, never split again.
+  const homesOnly = isHomesOnlyCheckout(lineItems);
+  const depositCents = homesOnly
+    ? totalCents
+    : getCheckoutDepositCents(totalCents);
   const hasCustomQuote =
     preview.hasCustomQuote === true ||
     hasCustomPressureWashingQuote(preview.lineItems);
@@ -270,7 +295,8 @@ const applyCatalogPriceOverrides = (
     hasCustomQuote,
     lineItems,
     remainingBalanceCents: totalCents - depositCents,
-    requiresFullPayment: !hasCustomQuote && requiresUpfrontPayFull(totalCents),
+    requiresFullPayment:
+      homesOnly || (!hasCustomQuote && requiresUpfrontPayFull(totalCents)),
     subtotalCents,
     totalCents,
   };
@@ -1475,7 +1501,12 @@ const getCheckoutPricing = async (input: {
   const hasRecurringCheckout = input.checkout.items.some(
     isRecurringCheckoutItem
   );
-  if (input.address.state.toUpperCase() !== "AR" && !hasRecurringCheckout) {
+  // Home preorders ship anywhere; the subscription-only rule is for services.
+  if (
+    input.address.state.toUpperCase() !== "AR" &&
+    !hasRecurringCheckout &&
+    !isHomesOnlyCheckout(input.checkout.items)
+  ) {
     return {
       error:
         "This service area is currently subscription-only. Choose a recurring plan to continue.",
@@ -1675,6 +1706,33 @@ const reserveCheckoutSession = (input: {
         );
     }
 
+    // Save each home configuration server-side so the paid preorder records
+    // the model, color, and full price the customer chose.
+    await Promise.all(
+      input.preview.lineItems.map(async (lineItem) => {
+        if (lineItem.itemKind !== "home_preorder") {
+          return;
+        }
+        const configuration = homeConfigurationSchema.parse(
+          lineItem.metadata.homeConfiguration
+        );
+        const [quote] = await tx
+          .insert(homeQuotes)
+          .values({
+            addressId: input.address.id,
+            customerId: input.customerId,
+            quotePayloadJson: configuration,
+            status: "ready",
+            totalPriceCents: getHomePriceCents(configuration),
+          })
+          .returning({ id: homeQuotes.id });
+        if (!quote) {
+          throw new Error("Failed to save home configuration");
+        }
+        lineItem.metadata.homeQuoteId = quote.id;
+      })
+    );
+
     await tx.insert(checkoutItems).values(
       input.preview.lineItems.map((lineItem) => ({
         basePriceCents: lineItem.basePriceCents,
@@ -1738,6 +1796,15 @@ const reserveCheckoutSession = (input: {
 
 const validateCheckoutPaymentOption = async (input: ParsedCheckoutConfirm) => {
   const hasRecurringCheckout = input.items.some(isRecurringCheckoutItem);
+  if (
+    hasHomePreorderItem(input.items) &&
+    (!isHomesOnlyCheckout(input.items) || input.paymentOption !== "pay_full")
+  ) {
+    return {
+      error: "Home deposits must be checked out separately and paid in full.",
+      hasRecurringCheckout,
+    } as const;
+  }
   if (hasRecurringCheckout && input.paymentOption !== "pay_full") {
     return {
       error: "Recurring plans require payment in full today.",
@@ -1764,6 +1831,10 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
   const parsed = checkoutConfirmRequestSchema.safeParse(body);
   if (!parsed.success) {
     return c.json({ error: parsed.error.flatten() }, 400);
+  }
+
+  if (await isHomesCheckoutBlocked(parsed.data.items)) {
+    return c.json({ error: "Not found" }, 404);
   }
 
   const paymentValidation = await validateCheckoutPaymentOption(parsed.data);
@@ -1882,7 +1953,8 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
   }
 
   const origin = getCheckoutOrigin(c);
-  const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
+  const homesOnly = isHomesOnlyCheckout(parsed.data.items);
+  const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}${homesOnly ? "&type=homes" : ""}`;
   const depositCents = getCheckoutDepositCents(pricing.preview.totalCents);
   const remainingBalanceCents =
     parsed.data.paymentOption === "pay_full"
@@ -1897,7 +1969,9 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
     });
     stripeCheckoutSession = await createStripeCheckoutSession({
       amountDueCents: pricing.amountDueCents,
-      cancelUrl: `${origin}/book?checkout=cancelled`,
+      cancelUrl: homesOnly
+        ? `${origin}/homes?checkout=cancelled`
+        : `${origin}/book?checkout=cancelled`,
       checkoutSessionId: checkoutSession.id,
       customerEmail: parsed.data.contact.email,
       expiresAt: new Date(Date.now() + CHECKOUT_SLOT_HOLD_MS),
@@ -2005,6 +2079,23 @@ const formatCustomerAddress = (
   return "Address on file";
 };
 
+// Home preorders always collect the whole deposit at checkout.
+const getReceiptPaymentAmounts = (
+  checkoutSession: typeof checkoutSessions.$inferSelect,
+  items: Parameters<typeof isHomesOnlyCheckout>[0]
+) => {
+  const { totalCents } = checkoutSession;
+  const homesOnly = isHomesOnlyCheckout(items);
+  return {
+    depositAmountCents: homesOnly
+      ? totalCents
+      : getCheckoutDepositCents(totalCents),
+    isPaidInFull:
+      checkoutSession.mode === "payment" &&
+      (homesOnly || totalCents <= STANDARD_DEPOSIT_CENTS),
+  };
+};
+
 const buildCheckoutAccessTokenPayload = async (
   checkoutSession: typeof checkoutSessions.$inferSelect,
   currentUserId: string | null | undefined
@@ -2043,9 +2134,10 @@ const buildCheckoutAccessTokenPayload = async (
   );
 
   const { totalCents } = checkoutSession;
-  const depositAmountCents = getCheckoutDepositCents(totalCents);
-  const isPaidInFull =
-    checkoutSession.mode === "payment" && totalCents <= STANDARD_DEPOSIT_CENTS;
+  const { depositAmountCents, isPaidInFull } = getReceiptPaymentAmounts(
+    checkoutSession,
+    items
+  );
 
   // Deliberately minimal for unauthenticated bearer use (Stripe cs_ id):
   // the success page needs the service address, receipt amounts, and the
@@ -2102,6 +2194,10 @@ const requireCompleteStripePayment = async (
 };
 
 export const checkoutRoutes = new Hono<AppEnv>()
+  .get("/features", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await getFeatureSettings(), 200);
+  })
   .get("/settings", async (c) => {
     const settings = await getCheckoutSettings();
     return c.json(settings, 200);
@@ -2546,6 +2642,9 @@ export const checkoutRoutes = new Hono<AppEnv>()
     const parsed = checkoutPreviewRequestSchema.safeParse(body);
     if (!parsed.success) {
       return c.json({ error: parsed.error.flatten() }, 400);
+    }
+    if (await isHomesCheckoutBlocked(parsed.data.items)) {
+      return c.json({ error: "Not found" }, 404);
     }
 
     let resolvedAddress: string | null = null;

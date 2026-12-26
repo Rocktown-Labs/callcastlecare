@@ -60,7 +60,9 @@ const AdminSettingsRoute = () => {
   });
   const [checkoutSettings, setCheckoutSettings] = useState<{
     allowCashCheckout: boolean;
+    homesEnabled: boolean;
   } | null>(null);
+  const [isSavingHomes, setIsSavingHomes] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -132,10 +134,12 @@ const AdminSettingsRoute = () => {
 
       const payload = (await response.json()) as {
         allowCashCheckout: boolean;
+        homesEnabled?: boolean;
       };
       if (active) {
         setCheckoutSettings({
           allowCashCheckout: payload.allowCashCheckout,
+          homesEnabled: payload.homesEnabled === true,
         });
       }
     };
@@ -193,8 +197,50 @@ const AdminSettingsRoute = () => {
       return;
     }
 
-    setCheckoutSettings({ allowCashCheckout });
+    setCheckoutSettings((current) => ({
+      allowCashCheckout,
+      homesEnabled: current?.homesEnabled ?? false,
+    }));
     toast.success("Checkout settings saved.");
+  };
+
+  const updateHomesEnabled = async (homesEnabled: boolean) => {
+    if (!checkoutSettings) {
+      return;
+    }
+    setIsSavingHomes(true);
+    try {
+      const response = await fetch(
+        new URL("/api/v1/admin/checkout/settings", getServerUrl()),
+        {
+          body: JSON.stringify({
+            allowCashCheckout: checkoutSettings.allowCashCheckout,
+            homesEnabled,
+          }),
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          method: "PUT",
+        }
+      );
+      if (!response.ok) {
+        toast.error("CastleCare Homes setting could not be saved.");
+        return;
+      }
+      const payload = (await response.json()) as { homesEnabled?: boolean };
+      setCheckoutSettings({
+        allowCashCheckout: checkoutSettings.allowCashCheckout,
+        homesEnabled: payload.homesEnabled === true,
+      });
+      toast.success(
+        payload.homesEnabled === true
+          ? "CastleCare Homes is now visible."
+          : "CastleCare Homes is hidden."
+      );
+    } catch {
+      toast.error("CastleCare Homes setting could not be saved.");
+    } finally {
+      setIsSavingHomes(false);
+    }
   };
 
   return (
@@ -372,6 +418,30 @@ const AdminSettingsRoute = () => {
                         checked={checkoutSettings.allowCashCheckout}
                         onCheckedChange={(checked) =>
                           void updateAllowCashCheckout(checked)
+                        }
+                      />
+                    )}
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                    <div>
+                      <p className="text-sm font-bold text-slate-950">
+                        CastleCare Homes
+                      </p>
+                      <p className="mt-1 text-xs leading-5 text-slate-500">
+                        Not launched. Turning this on shows the Homes
+                        configurator and nav link, and accepts $5,000 preorder
+                        deposits.
+                      </p>
+                    </div>
+                    {checkoutSettings === null ? (
+                      <div className="h-6 w-10 animate-pulse rounded-full bg-slate-200" />
+                    ) : (
+                      <Switch
+                        aria-label="Show CastleCare Homes"
+                        checked={checkoutSettings.homesEnabled}
+                        disabled={isSavingHomes}
+                        onCheckedChange={(checked) =>
+                          void updateHomesEnabled(checked)
                         }
                       />
                     )}
