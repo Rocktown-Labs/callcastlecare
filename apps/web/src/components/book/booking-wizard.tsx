@@ -477,6 +477,7 @@ interface BookingWizardProps {
   initialResumeDraft?: boolean;
   initialServices: ServiceId[];
   initialStep?: WizardStepKey;
+  initialSubscriptionId?: string;
   initialTimeSlot?: string;
   savedAddresses?: BookingWizardAddress[];
 }
@@ -487,6 +488,7 @@ const emptyDraft = ({
   initialContact,
   initialDate = "",
   initialServices,
+  initialSubscriptionId = "",
   initialTimeSlot = "",
 }: BookingWizardProps): BookingDraft => ({
   address: initialAddress,
@@ -502,7 +504,8 @@ const emptyDraft = ({
   },
   date: initialDate,
   marketMode: null,
-  paymentOption: "",
+  // A monthly plan chosen in the native app is paid up front, like the plan card.
+  paymentOption: initialSubscriptionId ? "pay_full" : "",
   products: {},
   property: null,
   serviceDetails: {
@@ -526,7 +529,7 @@ const emptyDraft = ({
   },
   services: sortServiceIds(initialServices),
   siteNotes: "",
-  subscriptionId: "",
+  subscriptionId: initialSubscriptionId,
   timeSlot: initialTimeSlot,
   tipCustomPercent: "",
   tipPercent: "",

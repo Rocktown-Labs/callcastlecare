@@ -18,6 +18,16 @@ const bookingSearchSchema = z.object({
   address: z.string().optional(),
   checkout: z.enum(["cancelled", "success"]).optional(),
   date: z.string().optional(),
+  /** Monthly plan picked in the native app; restores the plan card on web. */
+  plan: z
+    .enum([
+      "bi_weekly_royal_duo",
+      "crown_estate_trio",
+      "crown_estate_trio_deluxe",
+      "monthly_castle_care",
+      "royal_linen_panes_duo",
+    ])
+    .optional(),
   resume: z
     .preprocess((value) => {
       if (value === "true") {
@@ -85,6 +95,7 @@ const BookPage = () => {
             initialDate={search.date}
             initialResumeDraft={search.resume === true}
             initialServices={initialServices}
+            initialSubscriptionId={search.plan}
             initialStep={search.step}
             initialTimeSlot={search.timeSlot}
           />
