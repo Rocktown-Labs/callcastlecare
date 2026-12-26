@@ -360,6 +360,64 @@ describe("provider express onboarding webhook", () => {
     );
   });
 
+  it("keeps the provider screening session id after expiry so retries use a fresh attempt key", async () => {
+    const response = await app.request("/webhook/stripe", {
+      body: JSON.stringify({
+        data: {
+          object: {
+            id: "cs_provider_1",
+            metadata: {
+              email: "provider@example.com",
+              providerUserId: "user_provider_1",
+              type: "provider_express_onboarding",
+            },
+          },
+        },
+        id: "evt_provider_expired",
+        type: "checkout.session.expired",
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.dbUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" })
+    );
+    expect(mocks.dbUpdateSet).not.toHaveBeenCalledWith(
+      expect.objectContaining({ providerVerificationSessionId: null })
+    );
+  });
+
+  it("keeps the provider screening session id after async payment failure so the resolver can rotate the attempt", async () => {
+    const response = await app.request("/webhook/stripe", {
+      body: JSON.stringify({
+        data: {
+          object: {
+            id: "cs_provider_failed_1",
+            metadata: {
+              email: "provider@example.com",
+              providerUserId: "user_provider_1",
+              type: "provider_express_onboarding",
+            },
+          },
+        },
+        id: "evt_provider_async_failed",
+        type: "checkout.session.async_payment_failed",
+      }),
+      headers: { "content-type": "application/json" },
+      method: "POST",
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.dbUpdateSet).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "failed" })
+    );
+    expect(mocks.dbUpdateSet).not.toHaveBeenCalledWith(
+      expect.objectContaining({ providerVerificationSessionId: null })
+    );
+  });
+
   it("returns 400 for malformed webhook payloads", async () => {
     const response = await app.request("/webhook/stripe", {
       body: "{not-json",

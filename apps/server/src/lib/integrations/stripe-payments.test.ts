@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { STRIPE_CHECKOUT_CONFIGURATION_ERROR_CODE } from "./stripe-errors";
+
 const mocks = vi.hoisted(() => ({
   checkoutCreate: vi.fn(),
   constructEvent: vi.fn(),
   env: {
     NODE_ENV: "test",
+    STRIPE_PUBLISHABLE_KEY: undefined as string | undefined,
     STRIPE_SECRET_KEY: undefined as string | undefined,
     STRIPE_WEBHOOK_SECRET: "whsec_test",
   },
@@ -49,6 +52,7 @@ describe("createStripeCheckoutSession", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.env.NODE_ENV = "test";
+    mocks.env.STRIPE_PUBLISHABLE_KEY = undefined;
     mocks.env.STRIPE_SECRET_KEY = undefined;
     mocks.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
     mocks.checkoutCreate.mockResolvedValue({
@@ -113,6 +117,50 @@ describe("createStripeCheckoutSession", () => {
     expect(mocks.checkoutCreate).not.toHaveBeenCalled();
   });
 
+  it("tags missing Stripe configuration as a definitive local failure", async () => {
+    mocks.env.NODE_ENV = "production";
+    const { createStripeCheckoutSession } = await import("./stripe-payments");
+    await expect(
+      createStripeCheckoutSession({
+        amountDueCents: 5000,
+        cancelUrl:
+          "https://callcastlecare.com/dashboard/provider?checkout=cancelled",
+        checkoutSessionId: 42,
+        customerEmail: "provider@example.com",
+        idempotencyKey: "provider-screening/v2/user_1/initial",
+        metadata: { providerUserId: "user_1" },
+        successUrl:
+          "https://callcastlecare.com/checkout/success?session_id={CHECKOUT_SESSION_ID}",
+      })
+    ).rejects.toMatchObject({
+      code: STRIPE_CHECKOUT_CONFIGURATION_ERROR_CODE,
+      message: "Stripe client is unavailable.",
+    });
+    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+  });
+
+  it("tags mismatched Stripe key modes as a definitive local failure", async () => {
+    mocks.env.STRIPE_SECRET_KEY = "sk_test_real_key";
+    mocks.env.STRIPE_PUBLISHABLE_KEY = "pk_live_mismatched";
+    const { createStripeCheckoutSession } = await import("./stripe-payments");
+    await expect(
+      createStripeCheckoutSession({
+        amountDueCents: 5000,
+        cancelUrl:
+          "https://callcastlecare.com/dashboard/provider?checkout=cancelled",
+        checkoutSessionId: 42,
+        customerEmail: "provider@example.com",
+        idempotencyKey: "provider-screening/v2/user_1/initial",
+        metadata: { providerUserId: "user_1" },
+        successUrl:
+          "https://callcastlecare.com/checkout/success?session_id={CHECKOUT_SESSION_ID}",
+      })
+    ).rejects.toMatchObject({
+      code: STRIPE_CHECKOUT_CONFIGURATION_ERROR_CODE,
+    });
+    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
+  });
+
   it("passes Stripe Checkout params with metadata", async () => {
     mocks.env.STRIPE_SECRET_KEY = "sk_test_real_key";
     const { createStripeCheckoutSession } = await import("./stripe-payments");
@@ -154,6 +202,43 @@ describe("createStripeCheckoutSession", () => {
           "https://callcastlecare.com/checkout/success?session_id={CHECKOUT_SESSION_ID}",
       }),
       expect.objectContaining({ idempotencyKey: expect.any(String) })
+    );
+  });
+
+  it("keeps Checkout request parameters stable for idempotent retries", async () => {
+    mocks.env.STRIPE_SECRET_KEY = "sk_test_real_key";
+    const { createStripeCheckoutSession } = await import("./stripe-payments");
+    const input = {
+      amountDueCents: 5000,
+      cancelUrl:
+        "https://callcastlecare.com/dashboard/provider?checkout=cancelled",
+      checkoutSessionId: 42,
+      customerEmail: "provider@example.com",
+      idempotencyKey: "provider-screening/v2/user_1/initial",
+      metadata: {
+        providerUserId: "user_1",
+        type: "provider_express_onboarding",
+      },
+      successUrl:
+        "https://callcastlecare.com/checkout/success?session_id={CHECKOUT_SESSION_ID}&type=provider&plan=express_screening",
+    };
+
+    await createStripeCheckoutSession(input);
+    await createStripeCheckoutSession({ ...input, checkoutSessionId: 99 });
+
+    const firstCall = mocks.checkoutCreate.mock.calls[0] as [
+      Record<string, unknown>,
+      { idempotencyKey?: string },
+    ];
+    const secondCall = mocks.checkoutCreate.mock.calls[1] as [
+      Record<string, unknown>,
+      { idempotencyKey?: string },
+    ];
+    expect(firstCall[0].integration_identifier).toBe("castlecare_checkout");
+    expect(secondCall[0]).toEqual(firstCall[0]);
+    expect(secondCall[1]).toEqual(firstCall[1]);
+    expect(secondCall[1].idempotencyKey).toBe(
+      "provider-screening/v2/user_1/initial"
     );
   });
 

@@ -60,7 +60,6 @@ import { sendEmail } from "../lib/integrations/email";
 import { verifyAddressWithRadar } from "../lib/integrations/radar";
 import { lookupPropertyWithRentCast } from "../lib/integrations/rentcast";
 import {
-  getStripeClient,
   getStripeMode,
   isStripeMockMode,
 } from "../lib/integrations/stripe-client";
@@ -84,9 +83,10 @@ import {
   finalizeCheckoutPayment,
   formatAppointmentWindow,
 } from "../lib/orders";
-import { getPrimaryOrigin } from "../lib/origin";
+import { resolveRequestOrigin } from "../lib/origin";
 import { releasePendingWorkerPayouts } from "../lib/payouts";
 import { isCrewApplicant } from "../lib/provider-onboarding";
+import { resolveProviderScreeningSession } from "../lib/provider-screening";
 import {
   createQuoteAccessToken,
   hashQuoteAccessToken,
@@ -191,14 +191,11 @@ const getScheduledCheckoutSlots = (
   return [...slots.values()];
 };
 
-const getCheckoutOrigin = (c: HonoContext) => {
-  const requestOrigin = new URL(c.req.url).origin;
-  const configured = getPrimaryOrigin(env.CORS_ORIGIN);
-  if (configured && configured !== "*") {
-    return configured;
-  }
-  return requestOrigin;
-};
+const getCheckoutOrigin = (c: HonoContext) =>
+  resolveRequestOrigin({
+    configuredOrigin: env.CORS_ORIGIN,
+    requestUrl: c.req.url,
+  });
 
 const getAmountDueCents = (input: {
   paymentOption: "deposit_cash" | "deposit_invoice" | "pay_full";
@@ -512,6 +509,34 @@ const createProviderUser = async (input: {
   return signup.user;
 };
 
+const persistProviderScreeningSession = async (input: {
+  email: string;
+  firstName: string;
+  lastName: string;
+  sessionId: string;
+  userId: string;
+}) => {
+  await db
+    .insert(workers)
+    .values({
+      email: input.email,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      phone: "",
+      providerVerificationSessionId: input.sessionId,
+      serviceRadiusMiles: 10,
+      servicesOffered: [],
+      userId: input.userId,
+    })
+    .onConflictDoUpdate({
+      set: {
+        providerVerificationSessionId: input.sessionId,
+        updatedAt: new Date(),
+      },
+      target: workers.userId,
+    });
+};
+
 const handleProviderExpressOnboarding = async (input: {
   email: string;
   firstName: string;
@@ -757,45 +782,6 @@ const handleCheckoutSessionCompleted = async (event: StripeWebhookEvent) => {
   });
 };
 
-const clearProviderVerificationSession = async (event: StripeWebhookEvent) => {
-  const metadata = getObjectMetadata(event.data.object);
-  if (metadata?.type !== "provider_express_onboarding") {
-    return;
-  }
-
-  const sessionId = getStringField(event.data.object.id);
-  const providerUserId = getStringField(metadata.providerUserId);
-  const email = getStringField(metadata.email);
-  if (!sessionId) {
-    return;
-  }
-
-  let target;
-  if (providerUserId) {
-    target = and(
-      eq(workers.userId, providerUserId),
-      eq(workers.providerVerificationSessionId, sessionId)
-    );
-  } else if (email) {
-    target = and(
-      eq(workers.email, email.toLowerCase()),
-      eq(workers.providerVerificationSessionId, sessionId)
-    );
-  }
-
-  if (!target) {
-    return;
-  }
-
-  await db
-    .update(workers)
-    .set({
-      providerVerificationSessionId: null,
-      updatedAt: new Date(),
-    })
-    .where(target);
-};
-
 const handleCheckoutSessionAsyncPaymentFailed = async (
   event: StripeWebhookEvent
 ) => {
@@ -804,7 +790,10 @@ const handleCheckoutSessionAsyncPaymentFailed = async (
     return;
   }
 
-  await clearProviderVerificationSession(event);
+  // Keep workers.providerVerificationSessionId as the durable attempt anchor:
+  // provider screening derives its idempotency key from this stored id, and
+  // clearing it would replay the failed/expired session from Stripe's cache
+  // instead of allowing the resolver to start a fresh attempt.
 
   await db
     .update(checkoutSessions)
@@ -945,7 +934,10 @@ const handleCheckoutSessionExpired = async (event: StripeWebhookEvent) => {
     return;
   }
 
-  await clearProviderVerificationSession(event);
+  // Keep workers.providerVerificationSessionId: the provider screening
+  // resolver confirms expiry with Stripe and derives a fresh idempotency key
+  // from the expired session id. Nulling it here would fall back to the
+  // original "initial" key and replay the expired session.
 
   await db
     .update(checkoutSessions)
@@ -1431,7 +1423,6 @@ const providerCheckoutSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   password: z.string().min(8).max(128),
-  plan: z.string().default("standard_provider"),
 });
 
 interface CheckoutAddress {
@@ -2350,10 +2341,9 @@ export const checkoutRoutes = new Hono<AppEnv>()
       return c.json({ error: parsed.error.flatten() }, 400);
     }
 
-    const { email, firstName, lastName, password, plan } = parsed.data;
+    const { email, firstName, lastName, password } = parsed.data;
     const existingUser = await getProviderUserByEmail(email);
-    let providerUser;
-    let createdProviderUser = false;
+    let providerUser: Awaited<ReturnType<typeof createProviderUser>>;
 
     if (existingUser) {
       // Never verify a password on an unauthenticated endpoint: that would be
@@ -2375,7 +2365,6 @@ export const checkoutRoutes = new Hono<AppEnv>()
         lastName,
         password,
       });
-      createdProviderUser = true;
     } catch (error) {
       const racedUser = await getProviderUserByEmail(email);
       if (racedUser) {
@@ -2390,73 +2379,53 @@ export const checkoutRoutes = new Hono<AppEnv>()
       throw error;
     }
 
-    const origin = getCheckoutOrigin(c);
-    const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}&type=provider&plan=${encodeURIComponent(plan)}`;
-    const cancelUrl = `${origin}/earn#apply?checkout=cancelled`;
-
-    let stripeCheckoutSession;
-    try {
-      stripeCheckoutSession = await createStripeCheckoutSession({
-        amountDueCents: 5000,
-        cancelUrl,
-        checkoutSessionId: Date.now(),
-        customerEmail: email,
-        metadata: {
-          email,
-          firstName,
-          lastName,
-          plan,
-          providerUserId: providerUser.id,
-          type: "provider_express_onboarding",
-        },
-        successUrl,
-      });
-    } catch (error) {
-      // Do not leave a brand-new account behind when Stripe cannot start the
-      // checkout. Pre-existing unverified accounts are intentionally kept so
-      // the applicant can retry.
-      if (createdProviderUser) {
+    const screening = await resolveProviderScreeningSession({
+      origin: getCheckoutOrigin(c),
+      subject: {
+        email: providerUser.email,
+        id: providerUser.id,
+        name: providerUser.name,
+      },
+      worker: null,
+    });
+    if (screening.kind !== "open") {
+      // Do not leave a brand-new account behind when Stripe definitively
+      // rejected the checkout. Keep it after an ambiguous failure because a
+      // session may already exist and the applicant can resume from the
+      // dashboard with the same idempotent attempt.
+      if (
+        screening.kind === "unavailable" &&
+        !screening.mayHaveCreatedSession
+      ) {
         await db.delete(authUsers).where(eq(authUsers.id, providerUser.id));
       }
-      throw error;
+      if (screening.kind === "unavailable") {
+        return c.json(
+          { error: "Provider verification is temporarily unavailable." },
+          503
+        );
+      }
+      return c.json(
+        { error: "Provider verification could not be started." },
+        409
+      );
     }
 
-    await db
-      .insert(workers)
-      .values({
-        email,
-        firstName,
-        lastName,
-        phone: "",
-        providerVerificationSessionId: stripeCheckoutSession.id,
-        serviceRadiusMiles: 10,
-        servicesOffered: [],
-        userId: providerUser.id,
-      })
-      .onConflictDoUpdate({
-        set: {
-          providerVerificationSessionId: stripeCheckoutSession.id,
-          updatedAt: new Date(),
-        },
-        target: workers.userId,
-      });
+    await persistProviderScreeningSession({
+      email: providerUser.email,
+      firstName,
+      lastName,
+      sessionId: screening.sessionId,
+      userId: providerUser.id,
+    });
 
-    return c.json({ url: stripeCheckoutSession.url }, 200);
+    return c.json({ url: screening.url }, 200);
   })
-  // eslint-disable-next-line eslint/complexity -- Pre-existing provider verification flow with Stripe session recovery paths.
   .post("/provider/resume", async (c) => {
     const userResult = requireUser(c);
     if (userResult.error) {
       return userResult.error;
     }
-
-    const body = await c.req.json().catch(() => ({}));
-    const parsed = z
-      .object({ plan: z.string().trim().min(1).max(64).optional() })
-      .safeParse(body);
-    const plan = parsed.success
-      ? (parsed.data.plan ?? "standard_provider")
-      : "standard_provider";
 
     const worker = await db.query.workers.findFirst({
       where: eq(workers.userId, userResult.user.id),
@@ -2471,113 +2440,56 @@ export const checkoutRoutes = new Hono<AppEnv>()
       return c.json({ error: "Provider verification is already paid." }, 409);
     }
 
-    if (worker?.providerVerificationSessionId) {
-      const stripe = getStripeClient();
-      if (!stripe) {
-        return c.json(
-          { error: "Provider verification is temporarily unavailable." },
-          503
-        );
-      }
-
-      let existingSession;
-      try {
-        existingSession = await stripe.checkout.sessions.retrieve(
-          worker.providerVerificationSessionId
-        );
-      } catch (error) {
-        const isMissingSession =
-          typeof error === "object" &&
-          error !== null &&
-          (("code" in error &&
-            (error as { code?: unknown }).code === "resource_missing") ||
-            ("statusCode" in error &&
-              (error as { statusCode?: unknown }).statusCode === 404));
-        if (!isMissingSession) {
-          logger.warn(
-            {
-              err: error,
-              sessionId: worker.providerVerificationSessionId,
-              userId: userResult.user.id,
-            },
-            "provider:verification_session_lookup_failed"
-          );
-          // Do not mint a second payable session when we cannot prove the
-          // first one is closed.
-          return c.json(
-            {
-              error: "Provider verification status is temporarily unavailable.",
-            },
-            503
-          );
-        }
-
-        // The stored session is gone (deleted or from another Stripe mode).
-        // Fall through and create a fresh one; the upsert below replaces the
-        // stale id.
-      }
-
-      if (existingSession?.status === "open" && existingSession.url) {
-        return c.json({ url: existingSession.url }, 200);
-      }
-      if (existingSession?.status === "complete") {
-        return c.json(
-          {
-            error:
-              existingSession.payment_status === "paid"
-                ? "Verification payment was received and is being finalized."
-                : "Verification payment is still processing. Try again after it settles.",
-          },
-          409
-        );
-      }
-    }
-
-    const [firstName = "", ...rest] = (userResult.user.name ?? "")
-      .trim()
-      .split(/\s+/u);
-    const lastName = rest.join(" ");
-    const origin = getCheckoutOrigin(c);
-    const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}&type=provider&plan=${encodeURIComponent(plan)}`;
-    const cancelUrl = `${origin}/dashboard/provider?checkout=cancelled`;
-
-    const stripeCheckoutSession = await createStripeCheckoutSession({
-      amountDueCents: 5000,
-      cancelUrl,
-      checkoutSessionId: Date.now(),
-      customerEmail: userResult.user.email,
-      metadata: {
+    const screening = await resolveProviderScreeningSession({
+      origin: getCheckoutOrigin(c),
+      subject: {
         email: userResult.user.email,
-        firstName,
-        lastName,
-        plan,
-        providerUserId: userResult.user.id,
-        type: "provider_express_onboarding",
+        id: userResult.user.id,
+        name: userResult.user.name,
       },
-      successUrl,
+      worker: worker ?? null,
     });
-
-    await db
-      .insert(workers)
-      .values({
-        email: userResult.user.email,
-        firstName,
-        lastName,
-        phone: "",
-        providerVerificationSessionId: stripeCheckoutSession.id,
-        serviceRadiusMiles: 10,
-        servicesOffered: [],
-        userId: userResult.user.id,
-      })
-      .onConflictDoUpdate({
-        set: {
-          providerVerificationSessionId: stripeCheckoutSession.id,
-          updatedAt: new Date(),
+    if (screening.kind === "open") {
+      if (worker?.providerVerificationSessionId !== screening.sessionId) {
+        const [firstName = "", ...rest] = (userResult.user.name ?? "")
+          .trim()
+          .split(/\s+/u);
+        const lastName = rest.join(" ");
+        await persistProviderScreeningSession({
+          email: userResult.user.email,
+          firstName,
+          lastName,
+          sessionId: screening.sessionId,
+          userId: userResult.user.id,
+        });
+      }
+      return c.json({ url: screening.url }, 200);
+    }
+    if (screening.kind === "not_eligible") {
+      return c.json(
+        { error: "Field Crew applicants never pay a screening fee." },
+        403
+      );
+    }
+    if (screening.kind === "paid") {
+      return c.json({ error: "Provider verification is already paid." }, 409);
+    }
+    if (screening.kind === "complete") {
+      return c.json(
+        {
+          error: screening.paymentReceived
+            ? "Verification payment was received and is being finalized."
+            : "Verification payment is still processing. Try again after it settles.",
         },
-        target: workers.userId,
-      });
-
-    return c.json({ url: stripeCheckoutSession.url }, 200);
+        409
+      );
+    }
+    return c.json(
+      {
+        error: "Provider verification status is temporarily unavailable.",
+      },
+      503
+    );
   })
   .post("/preview", async (c) => {
     const body = await c.req.json();

@@ -11,6 +11,7 @@ import {
   isStripeMockMode,
 } from "./stripe-client";
 import type { StripeWebhookEndpointKind } from "./stripe-client";
+import { createStripeCheckoutConfigurationError } from "./stripe-errors";
 
 export interface StripePaymentIntent {
   clientSecret: string;
@@ -32,6 +33,10 @@ export interface CastleCareCheckoutSession {
   subscriptionId?: string | null;
   url: string;
 }
+
+// Every Checkout Session may share one integration identifier. Unlike the
+// previous random suffix, this keeps idempotent retries byte-for-byte equal.
+const STRIPE_CHECKOUT_INTEGRATION_IDENTIFIER = "castlecare_checkout";
 
 export interface StripeWebhookEvent {
   data: {
@@ -231,16 +236,21 @@ export const createStripeCheckoutSession = async (input: {
     };
   }
 
-  const stripeClient = getStripeClient();
+  let stripeClient: ReturnType<typeof getStripeClient>;
+  try {
+    stripeClient = getStripeClient();
+  } catch (error) {
+    throw createStripeCheckoutConfigurationError(
+      error instanceof Error ? error.message : "Stripe client is unavailable."
+    );
+  }
   if (!stripeClient) {
-    throw new Error("Stripe client is unavailable.");
+    throw createStripeCheckoutConfigurationError(
+      "Stripe client is unavailable."
+    );
   }
 
   const currency = input.currency ?? "usd";
-  const integrationIdentifier = `castlecare_${crypto
-    .randomUUID()
-    .replaceAll("-", "")
-    .slice(0, 8)}`;
   const checkoutParams: Stripe.Checkout.SessionCreateParams = {
     cancel_url: input.cancelUrl,
     ...(input.expiresAt
@@ -249,7 +259,10 @@ export const createStripeCheckoutSession = async (input: {
     ...(input.stripeCustomerId
       ? { customer: input.stripeCustomerId }
       : { customer_email: input.customerEmail }),
-    integration_identifier: integrationIdentifier,
+    // Stripe rejects an idempotency-key replay when any request parameter
+    // changes. Keep this value deterministic so retries with the same key
+    // return the original session instead of failing with idempotency_error.
+    integration_identifier: STRIPE_CHECKOUT_INTEGRATION_IDENTIFIER,
     line_items: getStripeLineItems(
       input.lineItems,
       input.amountDueCents,

@@ -20,19 +20,15 @@ import type { Context } from "hono";
 import { isAdminUser } from "../lib/admin";
 import { requireUser, requireWorkerForUser } from "../lib/auth";
 import { sendEmail } from "../lib/integrations/email";
-import {
-  getStripeClient,
-  getStripeMode,
-} from "../lib/integrations/stripe-client";
+import { getStripeMode } from "../lib/integrations/stripe-client";
 import {
   createConnectAccount,
   createConnectAccountLink,
   retrieveConnectAccountState,
 } from "../lib/integrations/stripe-connect";
-import { createStripeCheckoutSession } from "../lib/integrations/stripe-payments";
 import { logger } from "../lib/logger";
 import { setOrderStatus } from "../lib/orders";
-import { getPrimaryOrigin } from "../lib/origin";
+import { resolveRequestOrigin } from "../lib/origin";
 import { publishOutboxEvent } from "../lib/outbox";
 import {
   createCompletionPayoutRecords,
@@ -53,6 +49,10 @@ import type {
   ProviderDocument,
   ProviderDocumentKind,
 } from "../lib/provider-onboarding";
+import {
+  PROVIDER_SCREENING_FEE_CENTS,
+  resolveProviderScreeningSession,
+} from "../lib/provider-screening";
 import type { AppEnv } from "../types";
 import {
   driverLocationHeartbeatSchema,
@@ -301,61 +301,15 @@ const updateWorkerConnectState = async (
   return updated ?? null;
 };
 
-const PROVIDER_SCREENING_FEE_CENTS = 5000;
-
-/** Six photos, one video, and one resume at their per-file caps, plus form JSON. */
-type ScreeningSessionState =
-  | { kind: "open"; url: string }
-  | { kind: "none" }
-  | { kind: "unknown" };
-
-/**
- * One payable $50 screening session per applicant. Reuse an open session,
- * and never mint a second one while the stored session might still be paid.
- */
-const getScreeningSessionState = async (
-  sessionId: string | null | undefined
-): Promise<ScreeningSessionState> => {
-  const stripe = getStripeClient();
-  if (!sessionId || !stripe) {
-    return { kind: "none" };
-  }
-  try {
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
-    if (session.status === "open" && session.url) {
-      return { kind: "open", url: session.url };
-    }
-    // Paid but the webhook has not landed yet: do not offer another charge.
-    return session.status === "expired"
-      ? { kind: "none" }
-      : { kind: "unknown" };
-  } catch (error) {
-    const isMissing =
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error as { code?: unknown }).code === "resource_missing";
-    if (isMissing) {
-      return { kind: "none" };
-    }
-    logger.warn(
-      { err: error, sessionId },
-      "provider:screening_session_lookup_failed"
-    );
-    return { kind: "unknown" };
-  }
-};
-
 const MAX_APPLICATION_BODY_BYTES = 200 * 1024 * 1024;
 
 const toStoredLane = (lane: string) => lane.replaceAll("-", "_");
 
-const getAppOrigin = (c: Context<AppEnv>) => {
-  const configured = getPrimaryOrigin(env.CORS_ORIGIN);
-  return configured && configured !== "*"
-    ? configured
-    : new URL(c.req.url).origin;
-};
+const getAppOrigin = (c: Context<AppEnv>) =>
+  resolveRequestOrigin({
+    configuredOrigin: env.CORS_ORIGIN,
+    requestUrl: c.req.url,
+  });
 
 const getMediaBucket = (c: Context<AppEnv>): R2Bucket | null =>
   (c.env?.MEDIA_BUCKET as R2Bucket | undefined) ?? null;
@@ -539,8 +493,11 @@ const submitProviderApplication = async (
     );
   }
 
+  let screeningSessionMayBePayable = false;
   const cleanupCreatedUser = async () => {
-    if (createdUserId) {
+    // Keep a newly created account when a screening session may already exist
+    // in Stripe; deleting it would orphan a payable checkout from its webhook.
+    if (createdUserId && !screeningSessionMayBePayable) {
       await db.delete(authUsers).where(eq(authUsers.id, createdUserId));
     }
   };
@@ -623,47 +580,38 @@ const submitProviderApplication = async (
     let checkoutUrl: string | null = null;
     let providerVerificationSessionId: string | null =
       existingWorker?.providerVerificationSessionId ?? null;
+    let providerVerificationSessionIdChanged = false;
     const needsScreeningCheckout =
       workerPath === "contractor_1099" &&
       !existingWorker?.providerVerificationPaidAt;
-    const screeningSession = needsScreeningCheckout
-      ? await getScreeningSessionState(
-          existingWorker?.providerVerificationSessionId
-        )
-      : ({ kind: "none" } as const);
-    if (screeningSession.kind === "open") {
-      checkoutUrl = screeningSession.url;
-    }
-    // "unknown" leaves checkoutUrl null; the portal's Resume button re-checks.
-    if (needsScreeningCheckout && screeningSession.kind === "none") {
-      const origin = getAppOrigin(c);
-      // A payment provider outage must not lose the application. The
-      // portal offers "Resume $50 Checkout" when no session was created.
-      const session = await createStripeCheckoutSession({
-        amountDueCents: PROVIDER_SCREENING_FEE_CENTS,
-        cancelUrl: `${origin}/dashboard/provider?checkout=cancelled`,
-        checkoutSessionId: Date.now(),
-        customerEmail: email,
-        idempotencyKey: `provider-screening/${applicantUser.id}`,
-        metadata: {
-          email,
-          firstName: application.firstName,
-          lastName: application.lastName,
-          plan: "express_screening",
-          providerUserId: applicantUser.id,
-          type: "provider_express_onboarding",
+    if (needsScreeningCheckout) {
+      // A payment provider outage must not lose the application. The shared
+      // resolver reuses an active attempt and leaves checkoutUrl null when
+      // the stored session cannot be checked; the portal re-checks on resume.
+      const screening = await resolveProviderScreeningSession({
+        origin: getAppOrigin(c),
+        subject: {
+          email: applicantUser.email,
+          id: applicantUser.id,
+          name: applicantUser.name,
         },
-        successUrl: `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}&type=provider&plan=express_screening`,
-      }).catch((error: unknown) => {
-        logger.error(
-          { err: error, requestId: c.get("requestId") },
-          "provider:screening_checkout_failed"
-        );
-        return null;
+        // Use the submitted path here so a Field Crew applicant switching to
+        // Pro can start screening; Field Crew itself never enters this branch.
+        worker: existingWorker
+          ? { ...existingWorker, applicationFormData }
+          : null,
       });
-      if (session) {
-        checkoutUrl = session.url;
-        providerVerificationSessionId = session.id;
+      if (screening.kind === "open") {
+        checkoutUrl = screening.url;
+        providerVerificationSessionIdChanged =
+          screening.sessionId !== providerVerificationSessionId;
+        providerVerificationSessionId = screening.sessionId;
+        screeningSessionMayBePayable = true;
+      } else if (
+        screening.kind === "unavailable" &&
+        screening.mayHaveCreatedSession
+      ) {
+        screeningSessionMayBePayable = true;
       }
     }
 
@@ -678,7 +626,11 @@ const submitProviderApplication = async (
       .onConflictDoUpdate({
         set: {
           ...values,
-          providerVerificationSessionId,
+          // Leave the stored session id untouched when no new session was
+          // minted, so a concurrent webhook or request cannot be clobbered.
+          ...(providerVerificationSessionIdChanged
+            ? { providerVerificationSessionId }
+            : {}),
         },
         target: workers.userId,
       })

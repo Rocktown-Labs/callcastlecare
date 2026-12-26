@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   createVerificationOTP: vi.fn(),
   customerFindFirst: vi.fn(),
   dbAddressFindFirst: vi.fn(),
+  dbDelete: vi.fn(),
   dbInsert: vi.fn(),
   env: {
     ADMIN_EMAIL: "admin@callcastlecare.com",
@@ -36,6 +37,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@callcastlecare/db", () => ({
   and: vi.fn(),
   db: {
+    delete: mocks.dbDelete,
     execute: vi.fn(),
     insert: mocks.dbInsert,
     query: {
@@ -146,7 +148,7 @@ vi.mock("../lib/integrations/rentcast", () => ({
 vi.mock("../lib/integrations/stripe-client", () => ({
   getStripeClient: mocks.getStripeClient,
   getStripeMode: vi.fn(() => "test"),
-  isStripeMockMode: vi.fn(() => true),
+  isStripeMockMode: vi.fn(() => false),
 }));
 
 vi.mock("../lib/integrations/stripe-connect", () => ({
@@ -189,12 +191,15 @@ vi.mock("../lib/subscriptions", () => ({
   upsertServiceSubscription: vi.fn(),
 }));
 
-const buildApp = (userId: string | null = null) => {
+const buildApp = (
+  userId: string | null = null,
+  user: { email?: string; name?: string } = {}
+) => {
   const app = new Hono<AppEnv>().use("*", async (c, next) => {
     c.set("user", {
-      email: "owner@example.com",
+      email: user.email ?? "owner@example.com",
       id: userId ?? "someone-else",
-      name: "Owner",
+      name: user.name ?? "Owner",
       role: null,
     });
     c.set("session", { id: "session" });
@@ -655,6 +660,52 @@ describe("POST /checkout/provider", () => {
     expect(mocks.createStripeCheckoutSession).not.toHaveBeenCalled();
   });
 
+  it("mints a fresh session after a confirmed async payment failure", async () => {
+    mocks.workersFindFirst.mockResolvedValue({
+      id: 9,
+      providerVerificationSessionId: "cs_failed_1",
+      userId: "user_provider_1",
+    });
+    const paymentIntentsRetrieve = vi.fn().mockResolvedValue({
+      id: "pi_failed_1",
+      status: "requires_payment_method",
+    });
+    mocks.getStripeClient.mockReturnValue({
+      checkout: {
+        sessions: {
+          retrieve: vi.fn().mockResolvedValue({
+            id: "cs_failed_1",
+            payment_intent: "pi_failed_1",
+            payment_status: "unpaid",
+            status: "complete",
+          }),
+        },
+      },
+      paymentIntents: { retrieve: paymentIntentsRetrieve },
+    });
+
+    const response = await buildApp("user_provider_1").request(
+      "/checkout/provider/resume",
+      {
+        body: JSON.stringify({ plan: "pro" }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      url: "https://stripe.test/provider",
+    });
+    expect(paymentIntentsRetrieve).toHaveBeenCalledWith("pi_failed_1");
+    expect(mocks.createStripeCheckoutSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: "provider-screening/v2/user_provider_1/cs_failed_1",
+      })
+    );
+    expect(mocks.dbInsert).toHaveBeenCalled();
+  });
+
   it("blocks resume when a completed payment is awaiting webhook finalization", async () => {
     mocks.workersFindFirst.mockResolvedValue({
       id: 9,
@@ -783,5 +834,238 @@ describe("POST /checkout/provider", () => {
       }),
     });
     expect(mocks.createStripeCheckoutSession).toHaveBeenCalled();
+  });
+
+  it("shares canonical screening params and an idempotency key between checkout and resume", async () => {
+    mocks.userFindFirst.mockResolvedValue(null);
+    const legacy = await buildApp().request("/checkout/provider", {
+      body: JSON.stringify({
+        email: "provider@example.com",
+        firstName: "Jamie",
+        lastName: "Provider",
+        password: "chosen-password",
+        plan: "pro",
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    expect(legacy.status).toBe(200);
+
+    mocks.workersFindFirst.mockResolvedValue(null);
+    const resume = await buildApp("user_provider_1", {
+      email: "provider@example.com",
+      name: "Jamie Provider",
+    }).request("/checkout/provider/resume", {
+      body: JSON.stringify({ plan: "pro" }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    expect(resume.status).toBe(200);
+
+    const legacyCall = mocks.createStripeCheckoutSession.mock.calls[0]?.[0];
+    const resumeCall = mocks.createStripeCheckoutSession.mock.calls[1]?.[0];
+    expect(legacyCall).toEqual(
+      expect.objectContaining({
+        amountDueCents: 5000,
+        cancelUrl: "http://localhost/dashboard/provider?checkout=cancelled",
+        idempotencyKey: "provider-screening/v2/user_provider_1/initial",
+        metadata: {
+          email: "provider@example.com",
+          firstName: "Jamie",
+          lastName: "Provider",
+          plan: "express_screening",
+          providerUserId: "user_provider_1",
+          type: "provider_express_onboarding",
+        },
+        successUrl:
+          "http://localhost/checkout/success?session_id={CHECKOUT_SESSION_ID}&type=provider&plan=express_screening",
+      })
+    );
+    expect(resumeCall).toEqual(legacyCall);
+  });
+
+  it("keeps a new account after an ambiguous create failure and replays the same resume attempt", async () => {
+    mocks.userFindFirst.mockResolvedValue(null);
+    mocks.createStripeCheckoutSession.mockRejectedValueOnce(
+      Object.assign(new Error("socket hang up"), {
+        type: "StripeConnectionError",
+      })
+    );
+
+    const failed = await buildApp().request("/checkout/provider", {
+      body: JSON.stringify({
+        email: "provider@example.com",
+        firstName: "Jamie",
+        lastName: "Provider",
+        password: "chosen-password",
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    expect(failed.status).toBe(503);
+    expect(mocks.signUpEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.dbDelete).not.toHaveBeenCalled();
+    expect(mocks.dbInsert).not.toHaveBeenCalled();
+    const failedAttempt = mocks.createStripeCheckoutSession.mock.calls[0]?.[0];
+    expect(failedAttempt).toEqual(
+      expect.objectContaining({
+        idempotencyKey: "provider-screening/v2/user_provider_1/initial",
+      })
+    );
+
+    mocks.workersFindFirst.mockResolvedValue(null);
+    const resumed = await buildApp("user_provider_1", {
+      email: "provider@example.com",
+      name: "Jamie Provider",
+    }).request("/checkout/provider/resume", {
+      body: JSON.stringify({ plan: "express_screening" }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    expect(resumed.status).toBe(200);
+    expect(mocks.createStripeCheckoutSession.mock.calls[1]?.[0]).toEqual(
+      failedAttempt
+    );
+    expect(mocks.dbInsert).toHaveBeenCalled();
+  });
+
+  it("deletes a new account when Stripe is locally misconfigured", async () => {
+    mocks.userFindFirst.mockResolvedValue(null);
+    mocks.dbDelete.mockReturnValue({
+      where: vi.fn().mockResolvedValue(null),
+    });
+    mocks.createStripeCheckoutSession.mockRejectedValueOnce(
+      Object.assign(new Error("Stripe client is unavailable."), {
+        code: "stripe_checkout_configuration_error",
+      })
+    );
+
+    const failed = await buildApp().request("/checkout/provider", {
+      body: JSON.stringify({
+        email: "provider@example.com",
+        firstName: "Jamie",
+        lastName: "Provider",
+        password: "chosen-password",
+      }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+
+    expect(failed.status).toBe(503);
+    expect(mocks.dbDelete).toHaveBeenCalledTimes(1);
+    expect(mocks.dbInsert).not.toHaveBeenCalled();
+  });
+
+  it("retries an expired attempt with the same key and persists only after a confirmed expiry", async () => {
+    mocks.workersFindFirst.mockResolvedValue({
+      id: 9,
+      providerVerificationSessionId: "cs_expired_1",
+      userId: "user_provider_1",
+    });
+    const retrieve = vi.fn().mockResolvedValue({
+      id: "cs_expired_1",
+      status: "expired",
+      url: null,
+    });
+    mocks.getStripeClient.mockReturnValue({
+      checkout: { sessions: { retrieve } },
+    });
+    mocks.createStripeCheckoutSession.mockRejectedValueOnce(
+      Object.assign(new Error("socket hang up"), {
+        type: "StripeConnectionError",
+      })
+    );
+    const app = buildApp("user_provider_1");
+
+    const failed = await app.request("/checkout/provider/resume", {
+      body: JSON.stringify({ plan: "express_screening" }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    expect(failed.status).toBe(503);
+    expect(retrieve).toHaveBeenCalledWith("cs_expired_1");
+    expect(mocks.dbInsert).not.toHaveBeenCalled();
+
+    const retried = await app.request("/checkout/provider/resume", {
+      body: JSON.stringify({ plan: "express_screening" }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    expect(retried.status).toBe(200);
+    expect(await retried.json()).toEqual({
+      url: "https://stripe.test/provider",
+    });
+    expect(mocks.createStripeCheckoutSession).toHaveBeenCalledTimes(2);
+    const firstAttempt = mocks.createStripeCheckoutSession.mock.calls[0]?.[0];
+    expect(firstAttempt).toEqual(
+      expect.objectContaining({
+        idempotencyKey: "provider-screening/v2/user_provider_1/cs_expired_1",
+      })
+    );
+    expect(mocks.createStripeCheckoutSession.mock.calls[1]?.[0]).toEqual(
+      firstAttempt
+    );
+    expect(mocks.dbInsert).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 503 without creating or overwriting while a stored session lookup is ambiguous", async () => {
+    mocks.workersFindFirst.mockResolvedValue({
+      id: 9,
+      providerVerificationSessionId: "cs_open_1",
+      userId: "user_provider_1",
+    });
+    mocks.getStripeClient.mockReturnValue({
+      checkout: {
+        sessions: {
+          retrieve: vi.fn().mockRejectedValue(
+            Object.assign(new Error("connection timeout"), {
+              type: "StripeConnectionError",
+            })
+          ),
+        },
+      },
+    });
+
+    const response = await buildApp("user_provider_1").request(
+      "/checkout/provider/resume",
+      {
+        body: JSON.stringify({ plan: "express_screening" }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: "Provider verification status is temporarily unavailable.",
+    });
+    expect(mocks.createStripeCheckoutSession).not.toHaveBeenCalled();
+    expect(mocks.dbInsert).not.toHaveBeenCalled();
+  });
+
+  it("never starts screening for a Field Crew applicant on resume", async () => {
+    mocks.workersFindFirst.mockResolvedValue({
+      applicationFormData: { workerPath: "w2_applicant" },
+      id: 9,
+      providerVerificationSessionId: null,
+      userId: "user_provider_1",
+    });
+
+    const response = await buildApp("user_provider_1").request(
+      "/checkout/provider/resume",
+      {
+        body: JSON.stringify({ plan: "express_screening" }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: "Field Crew applicants never pay a screening fee.",
+    });
+    expect(mocks.getStripeClient).not.toHaveBeenCalled();
+    expect(mocks.createStripeCheckoutSession).not.toHaveBeenCalled();
+    expect(mocks.dbInsert).not.toHaveBeenCalled();
   });
 });
