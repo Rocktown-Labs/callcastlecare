@@ -15,7 +15,7 @@ The flag is `checkout_settings.homes_enabled` (boolean, default `false`), added 
 
 1. Apply migrations through the normal process (0024, 0025, then 0026).
 2. Sign in as an administrator and open **Admin → Settings → CastleCare Homes**.
-3. Switch it on. The change is saved through `PUT /api/v1/admin/checkout/settings` with `{ "allowCashCheckout": …, "homesEnabled": true }` and is logged as `admin:checkout_settings_updated`.
+3. Switch it on. The change is saved through `PUT /api/v1/admin/checkout/settings` with `{ "homesEnabled": true }` (the cash setting is left unchanged) and is logged as `admin:checkout_settings_updated`.
 
 Switching it off again hides the storefront and rejects new Homes checkouts. Stripe sessions already created and paid preorder records stay valid.
 
