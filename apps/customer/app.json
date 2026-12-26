@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "CastleCare",
+    "slug": "callcastlecare",
+    "scheme": "callcastlecare",
+    "userInterfaceStyle": "dark",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "ios": {
+      "bundleIdentifier": "com.callcastlecare.app",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.callcastlecare.app"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-web-browser",
+      "expo-image",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}

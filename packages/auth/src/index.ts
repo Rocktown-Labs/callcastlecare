@@ -218,6 +218,7 @@ const createAuth = (config: AuthConfig, database: Database) => {
       ...parseTrustedOrigins(config.CORS_ORIGIN),
       "https://callcastlecare.com",
       "https://www.callcastlecare.com",
+      "callcastlecare://",
       "callcastlecare-driver://",
       "exp://",
       "http://localhost:3001",
