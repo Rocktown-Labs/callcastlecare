@@ -1,11 +1,17 @@
 import {
   COMBO_SUBSCRIPTION_PRICES,
+  DRIVEWAY_TIER_CENTS,
   LAUNDRY_PLAN_PRICES,
   LAWNCARE_PLAN_PRICES,
 } from "@callcastlecare/api";
 import type { SFSymbol } from "expo-symbols";
 
-export const SERVICE_IDS = ["lawncare", "laundry", "window-washing"] as const;
+export const SERVICE_IDS = [
+  "lawncare",
+  "laundry",
+  "window-washing",
+  "pressure-washing",
+] as const;
 export type ServiceId = (typeof SERVICE_IDS)[number];
 
 export interface Service {
@@ -55,6 +61,17 @@ export const services: readonly Service[] = [
     symbol: "window.casement",
     tagline: "Streak-free glass, inside or out",
     unit: "pane",
+  },
+  {
+    highlights: ["Driveway", "House wash", "Patio"],
+    id: "pressure-washing",
+    name: "Pressure washing",
+    shortName: "Pressure",
+    // Smallest fixed driveway tier from the shared pricing package.
+    startingCents: DRIVEWAY_TIER_CENTS.small,
+    symbol: "drop.fill",
+    tagline: "Fixed prices by size, with a photo review before the invoice",
+    unit: "visit",
   },
 ];
 

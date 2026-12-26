@@ -8,6 +8,7 @@ import {
 } from "./catalog";
 import { buildCheckoutUrl } from "./checkout-url";
 import { formatDayLabel, getUpcomingDays } from "./dates";
+import { toServiceId } from "./orders";
 
 describe("getEligiblePlans", () => {
   it("offers no plan for a single service", () => {
@@ -38,10 +39,46 @@ describe("getEligiblePlans", () => {
 });
 
 describe("services", () => {
-  it("prices laundry from $40 and leads with same-day", () => {
+  it("prices laundry from the shared package and leads with same-day", () => {
     const laundry = getService("laundry");
     expect(formatDollars(laundry.startingCents)).toBe("$40");
     expect(laundry.tagline).toContain("Same-day");
+  });
+
+  it("lists pressure washing from the shared driveway small tier", () => {
+    const pressure = getService("pressure-washing");
+    expect(pressure.name).toBe("Pressure washing");
+    expect(formatDollars(pressure.startingCents)).toBe("$149");
+  });
+
+  it("maps a pressure washing order back to its service", () => {
+    expect(toServiceId("pressure_washing")).toBe("pressure-washing");
+  });
+});
+
+describe("pressure washing booking", () => {
+  it("hands pressure washing to the web checkout with its service id", () => {
+    const url = new URL(
+      buildCheckoutUrl({
+        address: "100 Main St, Little Rock, AR",
+        date: "2026-12-19",
+        services: ["pressure-washing"],
+        timeSlot: null,
+      })
+    );
+    expect(url.searchParams.get("services")).toBe("pressure-washing");
+  });
+
+  it("keeps out-of-state addresses in the handoff for the web upsell", () => {
+    const url = new URL(
+      buildCheckoutUrl({
+        address: "100 Main St, Dallas, TX",
+        date: "",
+        services: ["lawncare"],
+        timeSlot: null,
+      })
+    );
+    expect(url.searchParams.get("address")).toBe("100 Main St, Dallas, TX");
   });
 });
 
@@ -70,6 +107,32 @@ describe("buildCheckoutUrl", () => {
     expect(url.searchParams.get("date")).toBe("2026-12-19");
     expect(url.searchParams.get("timeSlot")).toBe("12:00 PM - 2:00 PM");
     expect(url.searchParams.get("step")).toBe("contact");
+  });
+
+  it("keeps the chosen monthly plan for the web contact step", () => {
+    const url = new URL(
+      buildCheckoutUrl({
+        address: "100 Main St, Little Rock, AR",
+        date: "2026-12-19",
+        planId: "monthly_castle_care",
+        services: ["lawncare", "window-washing"],
+        timeSlot: "12:00 PM - 2:00 PM",
+      })
+    );
+    expect(url.searchParams.get("plan")).toBe("monthly_castle_care");
+  });
+
+  it("omits the plan when the customer chose a single visit", () => {
+    const url = new URL(
+      buildCheckoutUrl({
+        address: "",
+        date: "",
+        planId: null,
+        services: ["laundry"],
+        timeSlot: null,
+      })
+    );
+    expect(url.searchParams.has("plan")).toBe(false);
   });
 
   it("omits empty fields", () => {

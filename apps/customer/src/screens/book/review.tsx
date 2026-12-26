@@ -122,7 +122,7 @@ export const BookReviewStep = () => {
         {hasPlans ? (
           <SummaryRow
             label="Plan"
-            onEdit={() => router.navigate("/book/plan")}
+            onEdit={() => router.dismissTo("/book/plan")}
             symbol="repeat"
             value={
               plan

@@ -1,4 +1,6 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
+import type { Href } from "expo-router";
+import { useEffect, useRef } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 
 import { BookingCard } from "@/components/booking-card";
@@ -14,6 +16,17 @@ const styles = StyleSheet.create({
 /** The booking sheet opens on the same card as Home and the web hero. */
 export const BookDetailsStep = () => {
   const { draft } = useBooking();
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const advanced = useRef(false);
+
+  // Home submits straight to the next step. Open details first so the
+  // next screen sits on top of it and Back returns to the card.
+  useEffect(() => {
+    if (next && !advanced.current) {
+      advanced.current = true;
+      router.push(next as Href);
+    }
+  }, [next]);
 
   return (
     <ScrollView

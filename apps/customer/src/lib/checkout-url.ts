@@ -7,6 +7,8 @@ export const WEB_ORIGIN = "https://callcastlecare.com";
 export interface CheckoutHandoff {
   address: string;
   date: string;
+  /** Monthly combo plan id, the same code the web wizard uses. */
+  planId?: string | null;
   services: readonly ServiceId[];
   timeSlot: BookingTimeSlot | null;
 }
@@ -29,6 +31,9 @@ export const buildCheckoutUrl = (draft: CheckoutHandoff) => {
   }
   if (draft.timeSlot) {
     params.set("timeSlot", draft.timeSlot);
+  }
+  if (draft.planId) {
+    params.set("plan", draft.planId);
   }
   params.set("step", "contact");
   params.set("utm_source", "customer_app");

@@ -73,6 +73,9 @@ const styles = StyleSheet.create({
 
 type Step = "email" | "code";
 
+const NETWORK_ERROR =
+  "We couldn’t reach CastleCare. Check your connection and try again.";
+
 /**
  * Email-code sign-in: no password to forget, and the same code creates an
  * account for someone new. Matches the email OTP the web sign-in offers.
@@ -90,36 +93,50 @@ export const SignInScreen = () => {
   const sendCode = async () => {
     setLoading(true);
     setError(null);
-    const result = await authClient.emailOtp.sendVerificationOtp({
-      email: trimmedEmail,
-      type: "sign-in",
-    });
-    setLoading(false);
-    if (result.error) {
-      setError("We couldn’t send a code. Check the email and try again.");
-      return;
+    try {
+      const result = await authClient.emailOtp.sendVerificationOtp({
+        email: trimmedEmail,
+        type: "sign-in",
+      });
+      if (result.error) {
+        setError("We couldn’t send a code. Check the email and try again.");
+        return;
+      }
+      setCode("");
+      setStep("code");
+    } catch {
+      // Network failures reject instead of returning an error object.
+      setError(NETWORK_ERROR);
+    } finally {
+      setLoading(false);
     }
-    setCode("");
-    setStep("code");
   };
 
   const verify = async (otp: string) => {
     setLoading(true);
     setError(null);
-    const result = await authClient.signIn.emailOtp({
-      email: trimmedEmail,
-      otp,
-    });
-    setLoading(false);
-    if (result.error) {
+    try {
+      const result = await authClient.signIn.emailOtp({
+        email: trimmedEmail,
+        otp,
+      });
+      if (result.error) {
+        void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        setError("That code didn’t work. Check it, or send a new one.");
+        setCode("");
+        return;
+      }
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await queryClient.invalidateQueries();
+      router.back();
+    } catch {
+      // Network failures reject instead of returning an error object.
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setError("That code didn’t work. Check it, or send a new one.");
+      setError(NETWORK_ERROR);
       setCode("");
-      return;
+    } finally {
+      setLoading(false);
     }
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    await queryClient.invalidateQueries();
-    router.back();
   };
 
   const onCodeChange = (value: string) => {

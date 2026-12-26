@@ -148,6 +148,9 @@ export const toServiceId = (serviceType: string): ServiceId | null => {
   if (serviceType === "window_washing") {
     return "window-washing";
   }
+  if (serviceType === "pressure_washing") {
+    return "pressure-washing";
+  }
   return null;
 };
 

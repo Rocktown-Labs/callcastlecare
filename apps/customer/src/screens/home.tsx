@@ -196,14 +196,20 @@ export const HomeScreen = () => {
               <Text style={styles.heroAccent}>your list?</Text>
             </Text>
             <Text style={styles.heroSub}>
-              Lawn care, same-day wash & fold and window washing.
+              Lawn care, same-day wash & fold, window and pressure washing.
             </Text>
           </View>
         </View>
 
         <View style={styles.card}>
           <BookingCard
-            onSubmit={() => router.push(getStepAfterDetails(draft.services))}
+            onSubmit={() =>
+              // Open the booking sheet on details so Back lands there.
+              router.push({
+                params: { next: getStepAfterDetails(draft.services) },
+                pathname: "/book",
+              })
+            }
           />
         </View>
 
