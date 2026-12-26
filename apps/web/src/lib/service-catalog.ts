@@ -107,7 +107,7 @@ export const serviceCatalog: ServiceCatalogItem[] = [
   },
   {
     accentClassName: "border-sky-400/30 bg-sky-400/10 text-sky-300",
-    badge: "Royal Wash",
+    badge: "Same-Day Wash & Fold",
     cardPriceDetail: "Weekly Supreme plan $399/mo",
     cardPriceLabel: "$75 Royal / $125 with bedding",
     ctaText: "Explore Laundry",
@@ -131,7 +131,7 @@ export const serviceCatalog: ServiceCatalogItem[] = [
     ],
     priceUnit: "order",
     seoDescription:
-      "Schedule laundry pickup and delivery in Arkansas with CastleCare. Royal Wash $75, Royal Wash + Bedding $125, and Weekly Supreme $399/mo.",
+      "Schedule same-day wash and fold laundry pickup and delivery in Arkansas with CastleCare. Royal Wash $75, Royal Wash + Bedding $125, and Weekly Supreme $399/mo.",
     shortName: "Laundry",
     startingPrice: 75,
     subscriptionInfo: "Weekly Supreme plan $399/mo",
