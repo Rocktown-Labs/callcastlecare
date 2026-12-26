@@ -1,15 +1,15 @@
-# CallCastleCare
+# CastleCare
 
 <div align="center">
   <h3>Everyday home services, scheduled around real life</h3>
-  <p>A customer booking and operations platform for lawn care, laundry, and window washing, with a dedicated mobile workspace for drivers.</p>
+  <p>A customer booking and operations platform for lawn care, laundry, window washing, and pressure washing, with a dedicated mobile workspace for drivers.</p>
 </div>
 
 ---
 
 ## 1. Product Overview
 
-**CallCastleCare** is a home-services platform focused on three active services: lawn care, laundry, and window washing. Customers can explore services, request a booking, check out, and follow post-booking status. Admins coordinate orders, staff, routes, service offerings, notifications, and support from a web dashboard.
+**CastleCare** is a home-services platform focused on four active services: lawn care, laundry, window washing, and pressure washing. Customers can explore services, request a booking, check out, and follow post-booking status. Admins coordinate orders, staff, routes, service offerings, notifications, and support from a web dashboard.
 
 The current product keeps the customer experience on the web across desktop and mobile browsers. The separate Expo app in `apps/driver` is the dedicated native workspace for drivers and field staff.
 
@@ -105,20 +105,20 @@ bun run db:studio
 
 ## 6. Useful Commands
 
-| Command | Purpose |
-| --- | --- |
-| `bun run dev` | Start configured development workspaces |
-| `bun run dev:web` | Start the customer/admin web app |
-| `bun run dev:server` | Start the API |
-| `bun run dev:driver` | Start the Expo driver app |
-| `bun run build` | Build configured workspaces |
-| `bun run check-types` | Check TypeScript types |
-| `bun run check` | Run Ultracite lint and format checks |
-| `bun run test` | Run configured tests |
-| `bun run db:generate` | Generate database artifacts |
-| `bun run db:migrate` | Apply database migrations |
-| `bun run infra:plan` | Preview infrastructure changes |
-| `bun run infra:deploy` | Deploy the configured infrastructure |
+| Command                | Purpose                                 |
+| ---------------------- | --------------------------------------- |
+| `bun run dev`          | Start configured development workspaces |
+| `bun run dev:web`      | Start the customer/admin web app        |
+| `bun run dev:server`   | Start the API                           |
+| `bun run dev:driver`   | Start the Expo driver app               |
+| `bun run build`        | Build configured workspaces             |
+| `bun run check-types`  | Check TypeScript types                  |
+| `bun run check`        | Run Ultracite lint and format checks    |
+| `bun run test`         | Run configured tests                    |
+| `bun run db:generate`  | Generate database artifacts             |
+| `bun run db:migrate`   | Apply database migrations               |
+| `bun run infra:plan`   | Preview infrastructure changes          |
+| `bun run infra:deploy` | Deploy the configured infrastructure    |
 
 ## 7. Deployment
 

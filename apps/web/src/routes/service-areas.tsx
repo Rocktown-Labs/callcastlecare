@@ -3,25 +3,16 @@ import { MapPin } from "lucide-react";
 
 import { InfoPage } from "@/components/marketing/info-page";
 import { SupportForm } from "@/components/support/support-form";
+import { stateServiceAreas } from "@/lib/service-regions";
 
 const siteUrl = "https://callcastlecare.com";
 const pageUrl = `${siteUrl}/service-areas`;
 const pageTitle = "CastleCare Service Areas | Arkansas Home Services";
 const pageDescription =
-  "CastleCare serves Arkansas for lawn care, laundry pickup, and window washing requests, with Central Arkansas as the first operating focus.";
+  "CastleCare serves Arkansas for lawn care, same-day wash and fold laundry pickup, window washing, and pressure washing requests, with Central Arkansas as the first operating focus.";
 
-const cities = [
-  "Little Rock",
-  "North Little Rock",
-  "Conway",
-  "Benton",
-  "Bryant",
-  "Maumelle",
-  "Cabot",
-  "Jacksonville",
-  "Sherwood",
-  "Searcy",
-] as const;
+// Same city list the homepage service-area panel shows for Arkansas.
+const { cities } = stateServiceAreas.AR;
 
 const RouteComponent = () => (
   <InfoPage

@@ -5,6 +5,7 @@ import {
   getCheckoutDepositCents,
   getLawncareLotTier,
   getLawncarePlanId,
+  getRecurringServiceUnits,
   getScheduledWindowForSlot,
   LAUNDRY_PLAN_PRICES,
   LAWNCARE_PLAN_PRICES,
@@ -41,7 +42,7 @@ import {
   Mail,
   PackageCheck,
   Phone,
-  Sparkles,
+  Repeat,
   Upload,
   User,
   X,
@@ -1293,26 +1294,29 @@ const getSubscriptionPriceCents = (draft: BookingDraft) => {
 const getComboPriceCents = (draft: BookingDraft, comboId: string) =>
   getSubscriptionPriceCents({ ...draft, subscriptionId: comboId });
 
-const getComboPlanId = (draft: BookingDraft) => {
+const getComboPlanId = (
+  draft: BookingDraft,
+  comboId: string | null = draft.subscriptionId
+) => {
   const tier = getLawnSubscriptionTier(draft);
 
-  if (draft.subscriptionId === "bi_weekly_royal_duo") {
+  if (comboId === "bi_weekly_royal_duo") {
     return `bi-weekly-royal-duo-${tier}`;
   }
 
-  if (draft.subscriptionId === "monthly_castle_care") {
+  if (comboId === "monthly_castle_care") {
     return `monthly-castle-care-${tier}`;
   }
 
-  if (draft.subscriptionId === "crown_estate_trio") {
+  if (comboId === "crown_estate_trio") {
     return `crown-estate-trio-${tier}`;
   }
 
-  if (draft.subscriptionId === "crown_estate_trio_deluxe") {
+  if (comboId === "crown_estate_trio_deluxe") {
     return `crown-estate-trio-deluxe-${tier}`;
   }
 
-  if (draft.subscriptionId === "royal_linen_panes_duo") {
+  if (comboId === "royal_linen_panes_duo") {
     return "royal-linen-panes-duo";
   }
 
@@ -1817,7 +1821,7 @@ const getComboIncludedItems = (
   if (combo.id === "bi_weekly_royal_duo") {
     return [
       {
-        description: `${lawnTierLabel} Groundskeeper visit`,
+        description: lawnTierLabel,
         name: "2x Mow",
       },
       {
@@ -1830,7 +1834,7 @@ const getComboIncludedItems = (
   if (combo.id === "monthly_castle_care") {
     return [
       {
-        description: `${lawnTierLabel} Groundskeeper visit`,
+        description: lawnTierLabel,
         name: "1x Mow",
       },
       {
@@ -1843,8 +1847,8 @@ const getComboIncludedItems = (
   if (combo.id === "royal_linen_panes_duo") {
     return [
       {
-        description: "Bi-weekly wash and fold pickup",
-        name: "2x Wash & Fold",
+        description: "Weekly wash and fold pickup",
+        name: "4x Wash & Fold",
       },
       {
         description: "Exterior glass care",
@@ -1856,7 +1860,7 @@ const getComboIncludedItems = (
   if (combo.id === "crown_estate_trio_deluxe") {
     return [
       {
-        description: `${lawnTierLabel} Groundskeeper visit`,
+        description: lawnTierLabel,
         name: "2x Mow",
       },
       {
@@ -1872,7 +1876,7 @@ const getComboIncludedItems = (
 
   return [
     {
-      description: `${lawnTierLabel} Groundskeeper visit`,
+      description: lawnTierLabel,
       name: "2x Mow",
     },
     {
@@ -1884,6 +1888,39 @@ const getComboIncludedItems = (
       name: "1x Window Wash",
     },
   ];
+};
+
+/** Monthly service units a combo bills, read from the shared Stripe catalog. */
+const getComboVisitCount = (draft: BookingDraft, comboId: string) => {
+  const planId = getComboPlanId(draft, comboId);
+  if (!planId) {
+    return 0;
+  }
+  return getRecurringServiceUnits(planId).reduce(
+    (total, unit) => total + unit.units,
+    0
+  );
+};
+
+/** One "Best value" badge: the plan covering the most visits, cheapest on ties. */
+const getBestValueComboId = (
+  combos: readonly (typeof comboSubscriptions)[number][],
+  draft: BookingDraft
+) => {
+  let bestId: string | null = null;
+  let bestVisits = 0;
+  let bestPrice = Number.POSITIVE_INFINITY;
+  for (const combo of combos) {
+    const visits = getComboVisitCount(draft, combo.id);
+    const price =
+      getComboPriceCents(draft, combo.id) ?? Number.POSITIVE_INFINITY;
+    if (visits > bestVisits || (visits === bestVisits && price < bestPrice)) {
+      bestId = combo.id;
+      bestVisits = visits;
+      bestPrice = price;
+    }
+  }
+  return combos.length > 1 && bestVisits > 0 ? bestId : null;
 };
 
 const formatServiceList = (serviceIds: readonly ServiceId[]) =>
@@ -2664,8 +2701,8 @@ const ProductAccordion = ({
         </div>
         {product.recurring ? (
           <p className="mt-auto inline-flex w-fit items-center gap-1 rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-500">
-            <Sparkles className="size-3" />
-            Plan
+            <Repeat aria-hidden className="size-3" />
+            Recurring plan
           </p>
         ) : null}
       </div>
@@ -3359,6 +3396,7 @@ const BookingWizard = (props: BookingWizardProps) => {
   };
 
   const shownCombos = getEligibleCombos(draft);
+  const bestValueComboId = getBestValueComboId(shownCombos, draft);
   const quoteAddOns = getQuoteAddOns(draft);
   let addOnTotalCents = 0;
   for (const addOn of quoteAddOns) {
@@ -4370,25 +4408,23 @@ const BookingWizard = (props: BookingWizardProps) => {
               </div>
             ) : null}
 
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               {shownCombos.map((combo) => {
                 const comboPriceCents =
                   getComboPriceCents(draft, combo.id) ?? 0;
-                const comboBadge =
-                  comboPriceCents <= servicesSubtotalCents
-                    ? "Best value"
-                    : "Monthly plan";
+                const includedItems = getComboIncludedItems(combo, draft);
+                const isBestValue = combo.id === bestValueComboId;
                 const isSelected = draft.subscriptionId === combo.id;
 
                 return (
                   <button
-                    aria-label={`${combo.name} plan - ${formatCents(comboPriceCents)} per month`}
+                    aria-label={`${combo.name} plan${isBestValue ? " (best value)" : ""} - ${formatCents(comboPriceCents)} per month`}
                     aria-pressed={isSelected}
                     className={cn(
-                      "flex flex-col justify-between rounded-3xl border p-5 sm:p-6 text-left transition-all shadow-sm hover:shadow-md",
+                      "relative flex touch-manipulation flex-col rounded-3xl border-2 bg-white p-5 text-left transition-[border-color,box-shadow,transform] duration-150 select-none active:scale-[0.99] sm:p-6",
                       isSelected
-                        ? "border-lime-500 bg-lime-50/70 ring-2 ring-lime-400"
-                        : "border-slate-200 bg-white hover:border-slate-300"
+                        ? "border-slate-950 shadow-lg shadow-slate-950/10"
+                        : "border-slate-200 hover:border-slate-300"
                     )}
                     key={combo.id}
                     onClick={() => {
@@ -4401,45 +4437,58 @@ const BookingWizard = (props: BookingWizardProps) => {
                     }}
                     type="button"
                   >
-                    <div>
-                      <div className="flex flex-wrap items-start justify-between gap-2.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Crown className="size-4 text-lime-700 shrink-0 mt-0.5" />
-                          <p className="font-extrabold text-slate-950 text-base sm:text-lg leading-tight">
-                            {combo.name}
-                          </p>
-                        </div>
-                        <span className="shrink-0 rounded-full bg-lime-300 px-3 py-1 text-[10px] font-black uppercase tracking-wider text-slate-950 shadow-sm">
-                          {comboBadge}
-                        </span>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        {isBestValue ? (
+                          <span className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-slate-950 px-2.5 py-1 text-[11px] font-bold text-white">
+                            <span className="size-1.5 rounded-full bg-lime-300" />
+                            Best value
+                          </span>
+                        ) : null}
+                        <p className="text-lg leading-tight font-extrabold text-pretty text-slate-950">
+                          {combo.name}
+                        </p>
                       </div>
-                      <p className="mt-2 text-xs leading-5 text-slate-600">
-                        {combo.description}
-                      </p>
-                      <div className="mt-4 space-y-2">
-                        {getComboIncludedItems(combo, draft).map((item) => (
-                          <div
-                            className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50 p-2.5"
-                            key={item.name}
-                          >
-                            <span className="rounded-lg bg-lime-200 px-2 py-0.5 text-xs font-black text-slate-950 shrink-0">
+                      <div className="shrink-0 text-right">
+                        <p className="text-2xl leading-none font-black text-slate-950 tabular-nums">
+                          {formatCents(comboPriceCents).replace(/\.00$/u, "")}
+                        </p>
+                        <p className="mt-1 text-xs font-semibold text-slate-500">
+                          per month
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-3 text-sm leading-6 text-pretty text-slate-600">
+                      {combo.description}
+                    </p>
+                    <ul className="mt-4 grid gap-2.5 border-t border-slate-100 pt-4">
+                      {includedItems.map((item) => (
+                        <li
+                          className="flex items-start gap-2.5"
+                          key={item.name}
+                        >
+                          <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-lime-300 text-slate-950">
+                            <Check aria-hidden className="size-3" />
+                          </span>
+                          <span className="text-sm leading-5 text-slate-700">
+                            <span className="font-bold text-slate-950">
                               {item.name}
                             </span>
-                            <span className="text-xs font-medium text-slate-600 text-right truncate ml-2">
+                            <span aria-hidden className="text-slate-300">
+                              {" · "}
+                            </span>
+                            <span className="text-slate-500">
                               {item.description}
                             </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3">
-                      <span className="text-xs font-semibold text-slate-500">
-                        Monthly billing
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                    {isSelected ? (
+                      <span className="absolute -top-2.5 -right-2.5 flex size-7 items-center justify-center rounded-full bg-slate-950 text-lime-300 ring-4 ring-white">
+                        <Check aria-hidden className="size-4" />
                       </span>
-                      <span className="text-base font-black text-lime-700">
-                        {formatCents(comboPriceCents)}/mo
-                      </span>
-                    </div>
+                    ) : null}
                   </button>
                 );
               })}

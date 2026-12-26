@@ -494,6 +494,38 @@ describe("BookingWizard", () => {
     expect(screen.queryByText("Estimated plan savings")).toBeNull();
   });
 
+  it("shows one Best value badge on the cheaper Crown Estate Trio card", async () => {
+    mockFetch();
+    seedCompleteDraft();
+
+    render(
+      <BookingWizard
+        initialResumeDraft
+        initialServices={["lawncare", "laundry", "window-washing"]}
+        initialStep="plans"
+      />
+    );
+
+    expect(await screen.findByText("Subscription options")).toBeTruthy();
+
+    const badges = screen.getAllByText("Best value");
+    expect(badges).toHaveLength(1);
+
+    const trioButton = screen
+      .getAllByRole("button", { name: /crown estate trio/iu })
+      .find((button) => !button.textContent?.includes("Deluxe"));
+    if (!trioButton) {
+      throw new Error("Crown Estate Trio card not found.");
+    }
+    const deluxeButton = screen.getByRole("button", {
+      name: /crown estate trio deluxe/iu,
+    });
+
+    expect(trioButton.textContent).toContain("Best value");
+    expect(deluxeButton.textContent).not.toContain("Best value");
+    expect(screen.queryByText(/Groundskeeper visit/iu)).toBeNull();
+  });
+
   it("hides the cash payment option when the admin disables cash checkout", async () => {
     mockFetch({ allowCashCheckout: false });
     seedCompleteDraft();

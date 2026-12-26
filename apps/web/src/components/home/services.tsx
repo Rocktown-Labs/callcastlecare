@@ -1,4 +1,4 @@
-import { Button } from "@callcastlecare/ui/components/button";
+import { buttonVariants } from "@callcastlecare/ui/components/button";
 import { cn } from "@callcastlecare/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import {
@@ -9,29 +9,14 @@ import {
   MapPin,
   Route,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 
+import { PlanInfoTip } from "@/components/home/plan-info-tip";
 import { serviceCatalog } from "@/lib/service-catalog";
+import { getServiceAreaCopy } from "@/lib/service-regions";
+import type { ServiceRegion } from "@/lib/service-regions";
 
-const arkansasCities = [
-  "Little Rock",
-  "North Little Rock",
-  "Conway",
-  "Searcy",
-  "Bentonville",
-  "Fayetteville",
-  "Jonesboro",
-  "Fort Smith",
-  "Hot Springs",
-  "Pine Bluff",
-  "Texarkana",
-  "Cabot",
-  "Bryant",
-  "Maumelle",
-] as const;
-
-const bookingSteps = [
+const getBookingSteps = (addressStep: string) => [
   {
     description:
       "Pick lawn care, laundry, window washing, pressure washing, or a qualified bundle.",
@@ -39,8 +24,7 @@ const bookingSteps = [
     title: "Choose services",
   },
   {
-    description:
-      "Enter your Arkansas address and reserve a 2-hour appointment window.",
+    description: addressStep,
     icon: CalendarCheck,
     title: "Schedule the job",
   },
@@ -50,9 +34,16 @@ const bookingSteps = [
     icon: Route,
     title: "Follow every step",
   },
-] as const;
+];
 
-export default function ServicesSection() {
+interface ServicesSectionProps {
+  region: ServiceRegion;
+}
+
+export default function ServicesSection({ region }: ServicesSectionProps) {
+  const areaCopy = getServiceAreaCopy(region);
+  const bookingSteps = getBookingSteps(areaCopy.addressStep);
+
   return (
     <section
       className="relative w-full overflow-hidden bg-white py-24 text-slate-950"
@@ -68,8 +59,7 @@ export default function ServicesSection() {
             One app for the jobs that keep life moving
           </h2>
           <p className="text-lg leading-8 text-slate-600">
-            Transparent pricing, guided estimates, and instant booking for homes
-            across Arkansas.
+            {areaCopy.sectionIntro}
           </p>
         </div>
 
@@ -106,7 +96,7 @@ export default function ServicesSection() {
                   </div>
                 ) : null}
 
-                <div className="p-6">
+                <div className="p-6 pt-12">
                   <div className="mb-5 flex items-start gap-4">
                     <div className="flex size-12 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 shadow-inner">
                       <Icon className="size-6 text-current" />
@@ -149,10 +139,10 @@ export default function ServicesSection() {
                       </span>
                     </div>
                   )}
-                  <p className="mt-1 flex items-center justify-center gap-1 text-center text-xs font-semibold text-emerald-600">
-                    <Sparkles className="size-3" />
-                    {service.cardPriceDetail ?? service.subscriptionInfo}
-                  </p>
+                  <PlanInfoTip
+                    label={service.cardPriceDetail ?? service.subscriptionInfo}
+                    serviceId={service.id}
+                  />
                 </div>
 
                 <ul className="grow space-y-2.5 p-6 text-sm">
@@ -168,13 +158,15 @@ export default function ServicesSection() {
 
                 <div className="border-t border-slate-100 p-6 pt-0">
                   <Link
+                    className={cn(
+                      buttonVariants(),
+                      "h-12 w-full rounded-2xl bg-slate-950 text-sm font-bold text-white shadow-md hover:bg-slate-800"
+                    )}
                     params={{ serviceId: service.id }}
                     to="/services/$serviceId"
                   >
-                    <Button className="h-12 w-full rounded-2xl bg-slate-950 text-sm font-bold text-white shadow-md hover:bg-slate-800">
-                      {service.ctaText}
-                      <ArrowRight className="size-4" />
-                    </Button>
+                    {service.ctaText}
+                    <ArrowRight className="size-4" />
                   </Link>
                 </div>
               </article>
@@ -188,29 +180,41 @@ export default function ServicesSection() {
               <MapPin className="size-6" />
             </div>
             <p className="text-sm font-bold uppercase tracking-widest text-lime-700">
-              Arkansas service areas
+              {areaCopy.eyebrow}
             </p>
             <h2 className="mt-3 text-pretty text-3xl font-black text-slate-950 sm:text-4xl">
-              Fast home services across Arkansas
+              {areaCopy.heading}
             </h2>
             <p className="mt-4 max-w-2xl text-base leading-7 text-slate-600">
-              CastleCare helps Arkansas households book lawn care, laundry
-              pickup, window washing, and pressure washing with clear pricing,
-              guided checkout, and 2-hour appointment windows. Exact coverage is
-              confirmed during booking as provider availability opens city by
-              city.
+              {areaCopy.intro}
             </p>
 
-            <div className="mt-6 flex flex-wrap gap-2">
-              {arkansasCities.map((city) => (
-                <span
-                  className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700"
+            <ul
+              aria-label={`${region.stateName} cities`}
+              className="mt-6 flex flex-wrap gap-2"
+            >
+              {region.cities.map((city) => (
+                <li
+                  className={cn(
+                    "rounded-full border px-3 py-1.5 text-sm font-semibold",
+                    city === region.visitorCity
+                      ? "border-lime-500 bg-lime-100 text-slate-950"
+                      : "border-slate-200 bg-white text-slate-700"
+                  )}
                   key={city}
                 >
-                  {city}
-                </span>
+                  {city === region.visitorCity ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin aria-hidden className="size-3.5 text-lime-700" />
+                      {city}
+                      <span className="sr-only"> (your city)</span>
+                    </span>
+                  ) : (
+                    city
+                  )}
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
 
           <div className="grid gap-3">
@@ -232,12 +236,28 @@ export default function ServicesSection() {
                 </div>
               </div>
             ))}
-            <Link className="mt-2" search={{ step: "schedule" }} to="/book">
-              <Button className="h-12 w-full rounded-full bg-slate-950 font-bold text-white hover:bg-slate-800">
-                Check your address
-                <ArrowRight className="size-4" />
-              </Button>
+            <Link
+              className={cn(
+                buttonVariants(),
+                "mt-2 h-12 w-full rounded-full bg-slate-950 font-bold text-white hover:bg-slate-800"
+              )}
+              search={{ step: "schedule" }}
+              to="/book"
+            >
+              {areaCopy.ctaLabel}
+              <ArrowRight className="size-4" />
             </Link>
+            {areaCopy.secondaryCta ? (
+              <Link
+                className={cn(
+                  buttonVariants(),
+                  "h-12 w-full rounded-full border-slate-300 bg-white font-bold text-slate-950 hover:bg-slate-100"
+                )}
+                to="/service-areas"
+              >
+                {areaCopy.secondaryCta}
+              </Link>
+            ) : null}
           </div>
         </div>
       </div>
