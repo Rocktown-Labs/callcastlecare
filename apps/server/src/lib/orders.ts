@@ -1,18 +1,18 @@
 /* eslint-disable complexity, eslint/no-await-in-loop, eslint/prefer-destructuring, eslint/require-await, eslint/require-unicode-regexp, oxc/branches-sharing-code, unicorn/prefer-ternary -- Legacy checkout/order finalization logic predates the current lint profile; keep this waiver narrow to this file until dispatch is redesigned. */
-import {
-  STANDARD_DEPOSIT_CENTS,
-  getCheckoutDepositCents,
-} from "@callcastlecare/api";
-import { db, and, eq, sql } from "@callcastlecare/db";
+import { getCheckoutDepositCents } from "@callcastlecare/api";
+import { db, and, eq, inArray, or, sql } from "@callcastlecare/db";
 import {
   addresses,
   checkoutItems,
   checkoutSessions,
   customers,
   homePreorders,
+  mediaAssets,
   orderItems,
+  orderMediaLinks,
   orders,
   orderStatusHistory,
+  quoteRequests,
   serviceLegs,
   serviceSubscriptions,
 } from "@callcastlecare/db/schema/index";
@@ -45,6 +45,9 @@ const LAUNDRY_LEG_SEQUENCE = [
 const normalizeAddressComponent = (value: string) =>
   value.trim().replaceAll(/\s+/g, " ").toLowerCase();
 
+const normalizeEmail = (value: unknown) =>
+  typeof value === "string" ? value.trim().toLowerCase() : "";
+
 export const buildFormattedAddress = (input: {
   city: string;
   country: string;
@@ -55,7 +58,10 @@ export const buildFormattedAddress = (input: {
   `${input.street}, ${input.city}, ${input.state} ${input.zip}, ${input.country}`;
 
 const isCheckoutServiceType = (value: unknown): value is CheckoutServiceType =>
-  value === "lawncare" || value === "laundry" || value === "window_washing";
+  value === "lawncare" ||
+  value === "laundry" ||
+  value === "pressure_washing" ||
+  value === "window_washing";
 
 interface ServiceOrderComponent {
   serviceType: CheckoutServiceType;
@@ -128,6 +134,7 @@ const getServiceOrderTypes = (
 const SERVICE_LABELS: Record<CheckoutServiceType, string> = {
   laundry: "Laundry",
   lawncare: "Lawn Care",
+  pressure_washing: "Pressure Washing",
   window_washing: "Window Washing",
 };
 
@@ -383,6 +390,69 @@ export const finalizeCheckoutPayment = async (input: {
     };
   }
 
+  const sessionMetadata = (existingSession.metadataJson ?? {}) as Record<
+    string,
+    unknown
+  >;
+  let paymentOption: "pay_full" | "deposit_cash" | "deposit_invoice" =
+    "deposit_invoice";
+  if (sessionMetadata.paymentOption === "pay_full") {
+    paymentOption = "pay_full";
+  } else if (sessionMetadata.paymentOption === "deposit_cash") {
+    paymentOption = "deposit_cash";
+  }
+  const sessionTotalCents = existingSession.totalCents;
+  const sessionDepositCents = getCheckoutDepositCents(sessionTotalCents);
+  const depositPaidCents =
+    paymentOption === "pay_full"
+      ? sessionTotalCents
+      : Math.min(sessionDepositCents, sessionTotalCents);
+  const remainingBalanceCents =
+    paymentOption === "pay_full"
+      ? 0
+      : Math.max(0, sessionTotalCents - sessionDepositCents);
+  const quoteTrackingId =
+    typeof sessionMetadata.quoteTrackingId === "string" &&
+    sessionMetadata.quoteTrackingId.trim().length > 0
+      ? sessionMetadata.quoteTrackingId.trim()
+      : null;
+  // Only media uploaded under this checkout's quote tracking id, or uploaded
+  // by the authenticated customer who owns the checkout, may be attached.
+  // Guest uploads have no uploader id, so they are trusted only when the quote
+  // request is bound to this checkout session and contact email.
+  const [sessionCustomer, boundQuoteRequest] = await Promise.all([
+    db.query.customers.findFirst({
+      columns: { userId: true },
+      where: eq(customers.id, existingSession.customerId),
+    }),
+    quoteTrackingId
+      ? db.query.quoteRequests.findFirst({
+          columns: {
+            accessTokenHash: true,
+            checkoutSessionId: true,
+            contactEmail: true,
+          },
+          where: eq(quoteRequests.trackingId, quoteTrackingId),
+        })
+      : Promise.resolve(null),
+  ]);
+  const uploaderUserId =
+    typeof sessionCustomer?.userId === "string" ? sessionCustomer.userId : null;
+  const sessionContact =
+    sessionMetadata.contact && typeof sessionMetadata.contact === "object"
+      ? (sessionMetadata.contact as Record<string, unknown>)
+      : null;
+  const sessionContactEmail = normalizeEmail(sessionContact?.email);
+  const quoteRequestOwnsCheckout = Boolean(
+    quoteTrackingId &&
+    boundQuoteRequest &&
+    typeof boundQuoteRequest.accessTokenHash === "string" &&
+    boundQuoteRequest.accessTokenHash.length > 0 &&
+    boundQuoteRequest.checkoutSessionId === existingSession.id &&
+    sessionContactEmail &&
+    normalizeEmail(boundQuoteRequest.contactEmail) === sessionContactEmail
+  );
+
   const { createdOrderIds, dispatchOrderIds, hasPaidHomePreorder } =
     await db.transaction(async (tx) => {
       await tx.execute(
@@ -429,6 +499,13 @@ export const finalizeCheckoutPayment = async (input: {
         : [];
       const newlyCreatedOrderIds: number[] = [];
       let paidHomePreorder = false;
+      let totalOrderComponents = 0;
+      for (const item of items) {
+        const metadata = (item.metadataJson ?? {}) as Record<string, unknown>;
+        totalOrderComponents += getServiceOrderTypes(metadata).length;
+      }
+      totalOrderComponents = Math.max(1, totalOrderComponents);
+      let globalComponentIndex = 0;
 
       if (!hasOrdersForSession) {
         for (const item of items) {
@@ -448,6 +525,17 @@ export const finalizeCheckoutPayment = async (input: {
             component,
           ] of serviceOrderTypes.entries()) {
             const componentCount = serviceOrderTypes.length;
+            const componentOrderRemainingCents = allocateCents(
+              remainingBalanceCents,
+              globalComponentIndex,
+              totalOrderComponents
+            );
+            const componentDepositPaidCents = allocateCents(
+              depositPaidCents,
+              globalComponentIndex,
+              totalOrderComponents
+            );
+            globalComponentIndex += 1;
             const occurrence =
               occurrenceByService.get(component.serviceType) ?? 0;
             occurrenceByService.set(component.serviceType, occurrence + 1);
@@ -461,10 +549,130 @@ export const finalizeCheckoutPayment = async (input: {
               occurrence,
               component.spacingDays
             );
+            const pressureWashingDetails =
+              metadata.pressureWashing &&
+              typeof metadata.pressureWashing === "object"
+                ? (metadata.pressureWashing as Record<string, unknown>)
+                : null;
+            let validatedIntakeMediaIds: number[] = [];
+            let serviceDetailsForOrder =
+              metadata.pressureWashing ?? metadata.serviceDetails ?? null;
+            if (pressureWashingDetails) {
+              const photoMediaIds = Array.isArray(
+                pressureWashingDetails.photoMediaIds
+              )
+                ? pressureWashingDetails.photoMediaIds.filter(
+                    (id): id is number =>
+                      typeof id === "number" && Number.isInteger(id) && id > 0
+                  )
+                : [];
+              const photoPaths = Array.isArray(
+                pressureWashingDetails.photoPaths
+              )
+                ? pressureWashingDetails.photoPaths.filter(
+                    (path): path is string =>
+                      typeof path === "string" && path.length > 0
+                  )
+                : [];
+              const photoFilters = [
+                ...(photoMediaIds.length > 0
+                  ? [inArray(mediaAssets.id, photoMediaIds)]
+                  : []),
+                ...(photoPaths.length > 0
+                  ? [inArray(mediaAssets.storagePath, photoPaths)]
+                  : []),
+              ];
+              const sanitizedDetails: Record<string, unknown> = {
+                ...pressureWashingDetails,
+                photoMediaIds: [] as number[],
+                photoPaths: [] as string[],
+              };
+              if (photoFilters.length > 0) {
+                const intakeAssets = await tx
+                  .select({
+                    id: mediaAssets.id,
+                    mediaType: mediaAssets.mediaType,
+                    metadataJson: mediaAssets.metadataJson,
+                    storagePath: mediaAssets.storagePath,
+                  })
+                  .from(mediaAssets)
+                  .where(
+                    and(
+                      eq(mediaAssets.mediaType, "pressure_washing_intake"),
+                      photoFilters.length === 1
+                        ? photoFilters[0]
+                        : or(...photoFilters)
+                    )
+                  );
+                const ownedAssets = intakeAssets.filter((asset) => {
+                  if (asset.mediaType !== "pressure_washing_intake") {
+                    return false;
+                  }
+                  const assetMetadata =
+                    asset.metadataJson && typeof asset.metadataJson === "object"
+                      ? (asset.metadataJson as Record<string, unknown>)
+                      : {};
+                  const assetTrackingId =
+                    typeof assetMetadata.trackingId === "string"
+                      ? assetMetadata.trackingId
+                      : null;
+                  const assetUploaderUserId =
+                    typeof assetMetadata.uploadedByUserId === "string"
+                      ? assetMetadata.uploadedByUserId
+                      : null;
+                  if (
+                    assetUploaderUserId &&
+                    uploaderUserId &&
+                    assetUploaderUserId !== uploaderUserId
+                  ) {
+                    return false;
+                  }
+                  const matchesQuote = Boolean(
+                    quoteRequestOwnsCheckout &&
+                    quoteTrackingId &&
+                    assetTrackingId === quoteTrackingId &&
+                    asset.storagePath.startsWith(
+                      `callcastlecare-media/quote-${quoteTrackingId}/pressure_washing_intake/`
+                    )
+                  );
+                  const matchesUploader = Boolean(
+                    uploaderUserId && assetUploaderUserId === uploaderUserId
+                  );
+                  return matchesQuote || matchesUploader;
+                });
+                if (ownedAssets.length > 0) {
+                  const alreadyLinked = await tx
+                    .select({ mediaAssetId: orderMediaLinks.mediaAssetId })
+                    .from(orderMediaLinks)
+                    .where(
+                      inArray(
+                        orderMediaLinks.mediaAssetId,
+                        ownedAssets.map((asset) => asset.id)
+                      )
+                    );
+                  const linkedAssetIds = new Set(
+                    alreadyLinked.map((link) => link.mediaAssetId)
+                  );
+                  const freshAssets = ownedAssets.filter(
+                    (asset) => !linkedAssetIds.has(asset.id)
+                  );
+                  validatedIntakeMediaIds = freshAssets.map(
+                    (asset) => asset.id
+                  );
+                  sanitizedDetails.photoMediaIds = validatedIntakeMediaIds;
+                  sanitizedDetails.photoPaths = freshAssets.map(
+                    (asset) => asset.storagePath
+                  );
+                }
+              }
+              serviceDetailsForOrder = sanitizedDetails;
+            }
             const createdOrders = await tx
               .insert(orders)
               .values({
                 addressId: existingSession.addressId,
+                balanceStatus:
+                  componentOrderRemainingCents > 0 ? "due" : "paid",
                 basePriceCents: allocateCents(
                   item.basePriceCents,
                   componentIndex,
@@ -472,6 +680,8 @@ export const finalizeCheckoutPayment = async (input: {
                 ),
                 checkoutSessionId: existingSession.id,
                 customerId: existingSession.customerId,
+                depositPaidCents: componentDepositPaidCents,
+                paymentOption,
                 pricingTier:
                   component.serviceType === "lawncare" &&
                   (metadata.pricingTier === "small" ||
@@ -479,8 +689,10 @@ export const finalizeCheckoutPayment = async (input: {
                     metadata.pricingTier === "large")
                     ? metadata.pricingTier
                     : null,
+                remainingBalanceCents: componentOrderRemainingCents,
                 scheduledEndAt,
                 scheduledStartAt,
+                serviceDetailsJson: serviceDetailsForOrder,
                 serviceSubscriptionId: serviceSubscription?.id ?? null,
                 serviceType: component.serviceType,
                 status: "paid",
@@ -535,6 +747,18 @@ export const finalizeCheckoutPayment = async (input: {
                   status: "pending" as const,
                 }))
               );
+            }
+
+            if (validatedIntakeMediaIds.length > 0) {
+              await tx
+                .insert(orderMediaLinks)
+                .values(
+                  validatedIntakeMediaIds.map((mediaAssetId) => ({
+                    mediaAssetId,
+                    orderId: createdOrder.id,
+                  }))
+                )
+                .onConflictDoNothing();
             }
           }
 
@@ -626,13 +850,12 @@ export const finalizeCheckoutPayment = async (input: {
       : "Address on file";
 
     const totalCents = existingSession.totalCents;
-    const depositCents = getCheckoutDepositCents(totalCents);
+    const depositCents = depositPaidCents;
     const isPaidInFull =
-      existingSession.mode === "payment" &&
-      totalCents <= STANDARD_DEPOSIT_CENTS;
+      paymentOption === "pay_full" || remainingBalanceCents === 0;
     const paymentChoice = isPaidInFull
-      ? "Paid in full"
-      : "Deposit paid today, remaining balance invoiced upon completion";
+      ? "Paid in full today"
+      : "Deposit paid today, remaining balance invoiced after completion";
 
     if (customer && primaryOrderId) {
       const customerEmailHtml = await renderBookingReceivedEmail({
@@ -643,6 +866,7 @@ export const finalizeCheckoutPayment = async (input: {
         depositCents,
         orderLabel: `Order #${primaryOrderId}`,
         paymentChoice,
+        remainingBalanceCents,
         services:
           serviceLabels.length > 0 ? serviceLabels : ["CastleCare Service"],
         totalCents,
@@ -666,6 +890,7 @@ export const finalizeCheckoutPayment = async (input: {
           customerEmail: customer.email,
           customerName: `${customer.firstName} ${customer.lastName}`.trim(),
           customerPhone: customer.phone,
+          remainingBalanceCents,
           services:
             serviceLabels.length > 0 ? serviceLabels : ["CastleCare Service"],
         });

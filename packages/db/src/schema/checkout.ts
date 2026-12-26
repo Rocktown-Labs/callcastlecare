@@ -191,6 +191,7 @@ export const checkoutDrafts = pgTable(
 export const quoteRequests = pgTable(
   "quote_requests",
   {
+    accessTokenHash: text("access_token_hash"),
     addressText: text("address_text"),
     checkoutSessionId: integer("checkout_session_id").references(
       () => checkoutSessions.id

@@ -1,6 +1,7 @@
 import { and, db, eq, isNull, lt, lte } from "@callcastlecare/db";
 import {
   earningsLedger,
+  orders,
   payouts,
   tipHolds,
   workers,
@@ -115,15 +116,32 @@ export const createCompletionPayoutRecords = async (input: {
   const dispatchBonusCents = Math.max(0, input.dispatchBonusCents ?? 0);
   const payoutAmountCents =
     basePayCents + dispatchBonusCents + Math.max(0, input.tipAmountCents);
+  const order = await db.query.orders.findFirst({
+    columns: {
+      balanceStatus: true,
+      depositPaidCents: true,
+      remainingBalanceCents: true,
+    },
+    where: eq(orders.id, input.orderId),
+  });
+  const shouldHoldForBalance = Boolean(
+    order &&
+    order.remainingBalanceCents > 0 &&
+    order.balanceStatus !== "paid" &&
+    payoutAmountCents > order.depositPaidCents
+  );
 
   const claimed = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(payouts)
       .values({
         amountCents: payoutAmountCents,
-        claimedAt: new Date(),
+        claimedAt: shouldHoldForBalance ? null : new Date(),
+        failureReason: shouldHoldForBalance
+          ? "awaiting_remaining_balance"
+          : null,
         orderId: input.orderId,
-        status: "processing",
+        status: shouldHoldForBalance ? "pending" : "processing",
         workerId: input.workerId,
       })
       .onConflictDoNothing({ target: payouts.orderId })
@@ -143,6 +161,10 @@ export const createCompletionPayoutRecords = async (input: {
     return db.query.payouts.findFirst({
       where: eq(payouts.orderId, input.orderId),
     });
+  }
+
+  if (shouldHoldForBalance) {
+    return claimed;
   }
 
   return settlePayoutRecord(claimed);
@@ -190,6 +212,18 @@ export const releasePendingWorkerPayouts = async (workerId: number) => {
   const settlementResults = await Promise.all(
     pendingPayouts.map(async (payout) => {
       if (!payout.orderId) {
+        return null;
+      }
+
+      const order = await db.query.orders.findFirst({
+        columns: { balanceStatus: true, remainingBalanceCents: true },
+        where: eq(orders.id, payout.orderId),
+      });
+      if (
+        order &&
+        order.remainingBalanceCents > 0 &&
+        order.balanceStatus !== "paid"
+      ) {
         return null;
       }
 

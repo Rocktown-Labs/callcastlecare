@@ -404,7 +404,7 @@ const useCheckoutSuccessPayload = (input: {
 
 const getPaymentSummary = (payment: CheckoutOrderPayload["payment"]) => {
   if (!payment) {
-    return "$50.00 deposit paid";
+    return "$75.00 deposit paid";
   }
   if (payment.isPaidInFull) {
     return `${formatCents(payment.totalCents)} (Paid in full)`;

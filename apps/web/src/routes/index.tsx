@@ -4,11 +4,12 @@ import EarnCtaSection from "@/components/home/earn-cta";
 import HeroSection from "@/components/home/hero";
 import MarketingLayout from "@/components/home/marketing-layout";
 import ServicesSection from "@/components/home/services";
+import { getBusinessContactJsonLd } from "@/lib/business-contact";
 
 const siteUrl = "https://callcastlecare.com";
 const homeTitle = "CastleCare | Fast & Affordable Home Services, On Demand";
 const homeDescription =
-  "Book fast, affordable lawn care, laundry pickup, and window washing with CastleCare across Arkansas.";
+  "Book fast, affordable lawn care, laundry pickup, window washing, and pressure washing with CastleCare across Arkansas.";
 const homeImage = `${siteUrl}/callcastlecare/media/home-og.png`;
 
 const HomeComponent = () => (
@@ -52,6 +53,7 @@ export const Route = createFileRoute("/")({
               logo: `${siteUrl}/callcastlecare/brand/logo-square-512.png`,
               name: "CastleCare",
               url: siteUrl,
+              ...getBusinessContactJsonLd(siteUrl),
             },
             {
               "@id": `${siteUrl}/#website`,
@@ -70,6 +72,8 @@ export const Route = createFileRoute("/")({
                 "Lawn Care",
                 "Laundry pickup and wash and fold",
                 "Window Washing",
+                "Pressure Washing",
+                "Pressure washing member seasonal plan",
               ].map((name) => ({
                 "@type": "Offer",
                 itemOffered: {

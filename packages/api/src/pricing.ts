@@ -1,4 +1,4 @@
-export const STANDARD_DEPOSIT_CENTS = 5000;
+export const STANDARD_DEPOSIT_CENTS = 7500;
 export const HOME_PREORDER_DEPOSIT_CENTS = STANDARD_DEPOSIT_CENTS;
 export const TECHNOLOGY_FEE_CENTS = 500;
 
@@ -9,6 +9,13 @@ export const TECHNOLOGY_FEE_CENTS = 500;
  */
 export const getCheckoutDepositCents = (totalCents: number) =>
   Math.min(STANDARD_DEPOSIT_CENTS, totalCents);
+
+/**
+ * Small one-time jobs where the remaining balance would only be the tech fee
+ * must pay in full upfront instead of leaving a tiny post-service invoice.
+ */
+export const requiresUpfrontPayFull = (totalCents: number) =>
+  totalCents - getCheckoutDepositCents(totalCents) <= TECHNOLOGY_FEE_CENTS;
 
 export {
   SERVICE_HQ,
@@ -60,9 +67,9 @@ export const LAWNCARE_PLAN_LABELS = {
 } as const satisfies Record<LawncarePlanId, string>;
 
 export const LAUNDRY_PLAN_PRICES = {
-  "royal-wash-basic": 4000,
-  "royal-wash-deluxe": 6000,
-  "royal-wash-supreme": 20_000,
+  "royal-wash-basic": 7500,
+  "royal-wash-deluxe": 12_500,
+  "royal-wash-supreme": 39_900,
 } as const;
 
 export type LaundryPlanId = keyof typeof LAUNDRY_PLAN_PRICES;
@@ -79,19 +86,25 @@ export const WINDOW_WASHING_SUBSCRIPTION_PRICES = {
 } as const;
 
 export const COMBO_SUBSCRIPTION_PRICES = {
-  "bi-weekly-royal-duo-large": 62_500,
-  "bi-weekly-royal-duo-medium": 37_500,
-  "bi-weekly-royal-duo-small": 25_000,
-  "crown-estate-trio-deluxe-large": 92_500,
-  "crown-estate-trio-deluxe-medium": 67_500,
-  "crown-estate-trio-deluxe-small": 36_000,
-  "crown-estate-trio-large": 77_500,
-  "crown-estate-trio-medium": 52_500,
-  "crown-estate-trio-small": 30_000,
-  "monthly-castle-care-large": 50_000,
-  "monthly-castle-care-medium": 30_000,
-  "monthly-castle-care-small": 20_000,
-  "royal-linen-panes-duo": 28_000,
+  "bi-weekly-royal-duo-large": 57_900,
+  "bi-weekly-royal-duo-medium": 35_900,
+  "bi-weekly-royal-duo-small": 24_900,
+  "crown-estate-trio-deluxe-large": 74_900,
+  "crown-estate-trio-deluxe-medium": 52_900,
+  "crown-estate-trio-deluxe-small": 42_900,
+  "crown-estate-trio-large": 65_900,
+  "crown-estate-trio-medium": 44_900,
+  "crown-estate-trio-small": 33_900,
+  "monthly-castle-care-large": 37_900,
+  "monthly-castle-care-medium": 24_900,
+  "monthly-castle-care-small": 17_900,
+  "royal-linen-panes-duo": 44_900,
+} as const;
+
+export const PRESSURE_WASHING_MEMBER_SEASONAL_CENTS = 37_900;
+
+export const PRESSURE_WASHING_MEMBER_SEASONAL_PRICES = {
+  "pressure-member-seasonal-standard": PRESSURE_WASHING_MEMBER_SEASONAL_CENTS,
 } as const;
 
 export const LAWNCARE_SERVICE_HOURS = {
