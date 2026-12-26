@@ -7,6 +7,7 @@ import { adminRoutes } from "./admin";
 
 const mocks = vi.hoisted(() => ({
   checkoutSettingsFindFirst: vi.fn(),
+  featureRows: [] as { homesEnabled: boolean }[],
   insertOnConflictDoUpdate: vi.fn(),
   insertValues: vi.fn(),
   mediaFindMany: vi.fn(),
@@ -41,6 +42,11 @@ vi.mock("@callcastlecare/db", async (importOriginal) => {
           findFirst: mocks.orderFindFirst,
         },
       },
+      select: vi.fn(() => ({
+        from: vi.fn(() => ({
+          limit: vi.fn(() => Promise.resolve(mocks.featureRows)),
+        })),
+      })),
       update: vi.fn(() => ({
         set: mocks.updateSet,
       })),
@@ -129,6 +135,7 @@ describe("admin checkout settings", () => {
       onConflictDoUpdate: mocks.insertOnConflictDoUpdate,
     });
     mocks.insertOnConflictDoUpdate.mockResolvedValue([]);
+    mocks.featureRows = [];
   });
 
   it("falls back to defaults when no settings row exists", async () => {
@@ -137,7 +144,10 @@ describe("admin checkout settings", () => {
     const response = await app.request("/admin/checkout/settings");
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ allowCashCheckout: true });
+    expect(await response.json()).toEqual({
+      allowCashCheckout: true,
+      homesEnabled: false,
+    });
   });
 
   it("returns the current checkout settings", async () => {
@@ -149,7 +159,10 @@ describe("admin checkout settings", () => {
     const response = await app.request("/admin/checkout/settings");
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ allowCashCheckout: false });
+    expect(await response.json()).toEqual({
+      allowCashCheckout: false,
+      homesEnabled: false,
+    });
   });
 
   it("updates the cash checkout setting", async () => {
@@ -160,12 +173,78 @@ describe("admin checkout settings", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ allowCashCheckout: false });
+    expect(await response.json()).toEqual({
+      allowCashCheckout: false,
+      homesEnabled: false,
+    });
     expect(mocks.insertValues).toHaveBeenCalledWith({
       allowCashCheckout: false,
       id: 1,
     });
     expect(mocks.insertOnConflictDoUpdate).toHaveBeenCalled();
+  });
+
+  it("turns CastleCare Homes on only when an admin asks", async () => {
+    mocks.featureRows = [{ homesEnabled: true }];
+
+    const response = await app.request("/admin/checkout/settings", {
+      body: JSON.stringify({ allowCashCheckout: true, homesEnabled: true }),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      allowCashCheckout: true,
+      homesEnabled: true,
+    });
+    expect(mocks.insertValues).toHaveBeenCalledWith({
+      allowCashCheckout: true,
+      homesEnabled: true,
+      id: 1,
+    });
+  });
+
+  it("saves the Homes switch without touching the cash setting", async () => {
+    mocks.checkoutSettingsFindFirst.mockResolvedValue({
+      allowCashCheckout: false,
+    });
+
+    const response = await app.request("/admin/checkout/settings", {
+      body: JSON.stringify({ homesEnabled: true }),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      allowCashCheckout: false,
+      homesEnabled: true,
+    });
+    expect(mocks.insertValues).toHaveBeenCalledWith({
+      homesEnabled: true,
+      id: 1,
+    });
+  });
+
+  it("rejects an empty settings update", async () => {
+    const response = await app.request("/admin/checkout/settings", {
+      body: JSON.stringify({}),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+
+    expect(response.status).toBe(400);
+  });
+
+  it("rejects a non-boolean Homes setting", async () => {
+    const response = await app.request("/admin/checkout/settings", {
+      body: JSON.stringify({ allowCashCheckout: true, homesEnabled: "on" }),
+      headers: { "Content-Type": "application/json" },
+      method: "PUT",
+    });
+
+    expect(response.status).toBe(400);
   });
 
   it("rejects an invalid checkout settings payload", async () => {

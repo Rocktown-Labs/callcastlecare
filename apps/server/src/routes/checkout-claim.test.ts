@@ -128,6 +128,11 @@ vi.mock("../lib/domain/checkout", () => ({
   computeCheckoutPreview: vi.fn(),
   getComboPricingTier: vi.fn(),
   getComboServiceTypes: vi.fn(),
+  hasHomePreorderItem: (items: { itemKind?: string }[]) =>
+    items.some((item) => item.itemKind === "home_preorder"),
+  isHomesOnlyCheckout: (items: { itemKind?: string }[]) =>
+    items.length > 0 &&
+    items.every((item) => item.itemKind === "home_preorder"),
   isRecurringCheckoutItem: vi.fn(),
 }));
 

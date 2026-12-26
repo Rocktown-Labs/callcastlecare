@@ -1,3 +1,5 @@
+import type { HomeConfiguration } from "./homes";
+
 export const TimingType = {
   Asap: "asap",
   Scheduled: "scheduled",
@@ -79,6 +81,7 @@ export interface CheckoutPreviewItemInput {
   itemKind: CheckoutItemKind;
   pressureWashing?: PressureWashingItemInput;
   planId?: string;
+  homeConfiguration?: HomeConfiguration;
   homeQuoteId?: number;
   scheduledStartAt?: string;
   scheduledEndAt?: string;

@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import EarnCtaSection from "@/components/home/earn-cta";
 import HeroSection from "@/components/home/hero";
 import MarketingLayout from "@/components/home/marketing-layout";
+import PropertiesSection from "@/components/home/properties";
 import ServicesSection from "@/components/home/services";
 import { getBusinessContactJsonLd } from "@/lib/business-contact";
 
@@ -17,6 +18,7 @@ const HomeComponent = () => (
     <HeroSection />
     <ServicesSection />
     <EarnCtaSection />
+    <PropertiesSection />
   </MarketingLayout>
 );
 

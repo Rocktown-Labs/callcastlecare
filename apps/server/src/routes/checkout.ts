@@ -10,6 +10,10 @@ import {
   STANDARD_DEPOSIT_CENTS,
 } from "@callcastlecare/api";
 import type { CheckoutPreviewRequest } from "@callcastlecare/api";
+import {
+  getHomePriceCents,
+  homeConfigurationSchema,
+} from "@callcastlecare/api/homes";
 import { auth } from "@callcastlecare/auth";
 import {
   getOtpEmailContent,
@@ -54,8 +58,11 @@ import {
   computeCheckoutPreview,
   getComboPricingTier,
   getComboServiceTypes,
+  hasHomePreorderItem,
+  isHomesOnlyCheckout,
   isRecurringCheckoutItem,
 } from "../lib/domain/checkout";
+import { getFeatureSettings } from "../lib/feature-settings";
 import { sendEmail } from "../lib/integrations/email";
 import { verifyAddressWithRadar } from "../lib/integrations/radar";
 import { lookupPropertyWithRentCast } from "../lib/integrations/rentcast";
@@ -199,6 +206,30 @@ const getCheckoutOrigin = (c: HonoContext) => {
   return requestOrigin;
 };
 
+/**
+ * CastleCare Homes is hidden unless enabled in admin settings. Any checkout
+ * that carries a home preorder is answered as if the route did not exist.
+ */
+const isHomesCheckoutBlocked = async (body: unknown) => {
+  // Checked on the raw body, before validation, so a disabled Homes request
+  // never reveals Homes-specific validation messages.
+  const items =
+    body && typeof body === "object" && "items" in body ? body.items : null;
+  const hasHomeItem =
+    Array.isArray(items) &&
+    items.some(
+      (item: unknown) =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        (item as { itemKind?: unknown }).itemKind === "home_preorder"
+    );
+  if (!hasHomeItem) {
+    return false;
+  }
+  const features = await getFeatureSettings();
+  return !features.homesEnabled;
+};
+
 const getAmountDueCents = (input: {
   paymentOption: "deposit_cash" | "deposit_invoice" | "pay_full";
   totalCents: number;
@@ -260,7 +291,11 @@ const applyCatalogPriceOverrides = (
     };
   });
 
-  const depositCents = getCheckoutDepositCents(totalCents);
+  // A home preorder deposit is always charged in full, never split again.
+  const homesOnly = preview.isHomesOnly;
+  const depositCents = homesOnly
+    ? totalCents
+    : getCheckoutDepositCents(totalCents);
   const hasCustomQuote =
     preview.hasCustomQuote === true ||
     hasCustomPressureWashingQuote(preview.lineItems);
@@ -270,7 +305,8 @@ const applyCatalogPriceOverrides = (
     hasCustomQuote,
     lineItems,
     remainingBalanceCents: totalCents - depositCents,
-    requiresFullPayment: !hasCustomQuote && requiresUpfrontPayFull(totalCents),
+    requiresFullPayment:
+      homesOnly || (!hasCustomQuote && requiresUpfrontPayFull(totalCents)),
     subtotalCents,
     totalCents,
   };
@@ -906,6 +942,54 @@ const handleInvoiceEvent = async (event: StripeWebhookEvent) => {
   });
 };
 
+/**
+ * A home preorder whose Stripe checkout never completes is released so it
+ * does not sit as pending forever. Best effort: never blocks the caller.
+ */
+const releasePendingHomePreorders = async (
+  where: { checkoutSessionId: number } | { stripeCheckoutSessionId: string }
+) => {
+  try {
+    const sessionRows =
+      "checkoutSessionId" in where
+        ? [{ id: where.checkoutSessionId }]
+        : await db
+            .select({ id: checkoutSessions.id })
+            .from(checkoutSessions)
+            .where(
+              eq(
+                checkoutSessions.stripeCheckoutSessionId,
+                where.stripeCheckoutSessionId
+              )
+            );
+    const sessionIds = sessionRows.map((row) => row.id);
+    if (sessionIds.length === 0) {
+      return;
+    }
+    const released = await db
+      .update(homePreorders)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(
+        and(
+          inArray(homePreorders.checkoutSessionId, sessionIds),
+          eq(homePreorders.status, "pending_payment")
+        )
+      )
+      .returning({ homeQuoteId: homePreorders.homeQuoteId });
+    const quoteIds = released.flatMap((row) =>
+      row.homeQuoteId ? [row.homeQuoteId] : []
+    );
+    if (quoteIds.length > 0) {
+      await db
+        .update(homeQuotes)
+        .set({ status: "expired", updatedAt: new Date() })
+        .where(inArray(homeQuotes.id, quoteIds));
+    }
+  } catch (error) {
+    logger.warn({ err: error, ...where }, "homes:preorder_release_failed");
+  }
+};
+
 const handleCheckoutSessionExpired = async (event: StripeWebhookEvent) => {
   const stripeSessionId =
     typeof event.data.object.id === "string" ? event.data.object.id : null;
@@ -922,6 +1006,9 @@ const handleCheckoutSessionExpired = async (event: StripeWebhookEvent) => {
       updatedAt: new Date(),
     })
     .where(eq(checkoutSessions.stripeCheckoutSessionId, stripeSessionId));
+  await releasePendingHomePreorders({
+    stripeCheckoutSessionId: stripeSessionId,
+  });
 
   logger.info(
     { stripeCheckoutSessionId: stripeSessionId },
@@ -1475,7 +1562,12 @@ const getCheckoutPricing = async (input: {
   const hasRecurringCheckout = input.checkout.items.some(
     isRecurringCheckoutItem
   );
-  if (input.address.state.toUpperCase() !== "AR" && !hasRecurringCheckout) {
+  // Home preorders ship anywhere; the subscription-only rule is for services.
+  if (
+    input.address.state.toUpperCase() !== "AR" &&
+    !hasRecurringCheckout &&
+    !isHomesOnlyCheckout(input.checkout.items)
+  ) {
     return {
       error:
         "This service area is currently subscription-only. Choose a recurring plan to continue.",
@@ -1675,6 +1767,34 @@ const reserveCheckoutSession = (input: {
         );
     }
 
+    // Save each home configuration server-side so the paid preorder records
+    // the model, color, and full price the customer chose. Inserts run one at
+    // a time because a single transaction connection must not run queries
+    // concurrently.
+    const homeLineItems = input.preview.lineItems.filter(
+      (lineItem) => lineItem.itemKind === "home_preorder"
+    );
+    for (const lineItem of homeLineItems) {
+      const configuration = homeConfigurationSchema.parse(
+        lineItem.metadata.homeConfiguration
+      );
+      // eslint-disable-next-line no-await-in-loop -- one transaction connection runs one query at a time.
+      const [quote] = await tx
+        .insert(homeQuotes)
+        .values({
+          addressId: input.address.id,
+          customerId: input.customerId,
+          quotePayloadJson: configuration,
+          status: "ready",
+          totalPriceCents: getHomePriceCents(configuration),
+        })
+        .returning({ id: homeQuotes.id });
+      if (!quote) {
+        throw new Error("Failed to save home configuration");
+      }
+      lineItem.metadata.homeQuoteId = quote.id;
+    }
+
     await tx.insert(checkoutItems).values(
       input.preview.lineItems.map((lineItem) => ({
         basePriceCents: lineItem.basePriceCents,
@@ -1738,6 +1858,15 @@ const reserveCheckoutSession = (input: {
 
 const validateCheckoutPaymentOption = async (input: ParsedCheckoutConfirm) => {
   const hasRecurringCheckout = input.items.some(isRecurringCheckoutItem);
+  if (
+    hasHomePreorderItem(input.items) &&
+    (!isHomesOnlyCheckout(input.items) || input.paymentOption !== "pay_full")
+  ) {
+    return {
+      error: "Home deposits must be checked out separately and paid in full.",
+      hasRecurringCheckout,
+    } as const;
+  }
   if (hasRecurringCheckout && input.paymentOption !== "pay_full") {
     return {
       error: "Recurring plans require payment in full today.",
@@ -1761,6 +1890,9 @@ const validateCheckoutPaymentOption = async (input: ParsedCheckoutConfirm) => {
 // eslint-disable-next-line complexity -- Checkout confirmation keeps validation, pricing, and payment setup in one auditable flow.
 const handleCheckoutConfirm = async (c: HonoContext) => {
   const body = await c.req.json();
+  if (await isHomesCheckoutBlocked(body)) {
+    return c.json({ error: "Not found" }, 404);
+  }
   const parsed = checkoutConfirmRequestSchema.safeParse(body);
   if (!parsed.success) {
     return c.json({ error: parsed.error.flatten() }, 400);
@@ -1882,6 +2014,7 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
   }
 
   const origin = getCheckoutOrigin(c);
+  const homesOnly = pricing.preview.isHomesOnly;
   const successUrl = `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`;
   const depositCents = getCheckoutDepositCents(pricing.preview.totalCents);
   const remainingBalanceCents =
@@ -1897,7 +2030,9 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
     });
     stripeCheckoutSession = await createStripeCheckoutSession({
       amountDueCents: pricing.amountDueCents,
-      cancelUrl: `${origin}/book?checkout=cancelled`,
+      cancelUrl: homesOnly
+        ? `${origin}/homes`
+        : `${origin}/book?checkout=cancelled`,
       checkoutSessionId: checkoutSession.id,
       customerEmail: parsed.data.contact.email,
       expiresAt: new Date(Date.now() + CHECKOUT_SLOT_HOLD_MS),
@@ -1942,6 +2077,11 @@ const handleCheckoutConfirm = async (c: HonoContext) => {
       .update(checkoutSessions)
       .set({ status: "failed", updatedAt: new Date() })
       .where(eq(checkoutSessions.id, checkoutSession.id));
+    if (homesOnly) {
+      await releasePendingHomePreorders({
+        checkoutSessionId: checkoutSession.id,
+      });
+    }
     logger.error(
       {
         checkoutSessionId: checkoutSession.id,
@@ -2005,6 +2145,23 @@ const formatCustomerAddress = (
   return "Address on file";
 };
 
+// Home preorders always collect the whole deposit at checkout.
+const getReceiptPaymentAmounts = (
+  checkoutSession: typeof checkoutSessions.$inferSelect,
+  items: Parameters<typeof isHomesOnlyCheckout>[0]
+) => {
+  const { totalCents } = checkoutSession;
+  const homesOnly = isHomesOnlyCheckout(items);
+  return {
+    depositAmountCents: homesOnly
+      ? totalCents
+      : getCheckoutDepositCents(totalCents),
+    isPaidInFull:
+      checkoutSession.mode === "payment" &&
+      (homesOnly || totalCents <= STANDARD_DEPOSIT_CENTS),
+  };
+};
+
 const buildCheckoutAccessTokenPayload = async (
   checkoutSession: typeof checkoutSessions.$inferSelect,
   currentUserId: string | null | undefined
@@ -2043,9 +2200,10 @@ const buildCheckoutAccessTokenPayload = async (
   );
 
   const { totalCents } = checkoutSession;
-  const depositAmountCents = getCheckoutDepositCents(totalCents);
-  const isPaidInFull =
-    checkoutSession.mode === "payment" && totalCents <= STANDARD_DEPOSIT_CENTS;
+  const { depositAmountCents, isPaidInFull } = getReceiptPaymentAmounts(
+    checkoutSession,
+    items
+  );
 
   // Deliberately minimal for unauthenticated bearer use (Stripe cs_ id):
   // the success page needs the service address, receipt amounts, and the
@@ -2102,6 +2260,10 @@ const requireCompleteStripePayment = async (
 };
 
 export const checkoutRoutes = new Hono<AppEnv>()
+  .get("/features", async (c) => {
+    c.header("Cache-Control", "no-store");
+    return c.json(await getFeatureSettings(), 200);
+  })
   .get("/settings", async (c) => {
     const settings = await getCheckoutSettings();
     return c.json(settings, 200);
@@ -2543,6 +2705,9 @@ export const checkoutRoutes = new Hono<AppEnv>()
   })
   .post("/preview", async (c) => {
     const body = await c.req.json();
+    if (await isHomesCheckoutBlocked(body)) {
+      return c.json({ error: "Not found" }, 404);
+    }
     const parsed = checkoutPreviewRequestSchema.safeParse(body);
     if (!parsed.success) {
       return c.json({ error: parsed.error.flatten() }, 400);

@@ -1,3 +1,4 @@
+import { homeConfigurationSchema } from "@callcastlecare/api/homes";
 import {
   optionalPhoneSchema,
   phoneSchema,
@@ -6,9 +7,18 @@ import { z } from "zod";
 
 export const timingTypeSchema = z.enum(["asap", "scheduled"]);
 
-export const updateCheckoutSettingsRequestSchema = z.object({
-  allowCashCheckout: z.boolean(),
-});
+// Each switch saves only its own setting, so two quick toggles cannot
+// overwrite each other with a stale value.
+export const updateCheckoutSettingsRequestSchema = z
+  .object({
+    allowCashCheckout: z.boolean().optional(),
+    homesEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (value) =>
+      value.allowCashCheckout !== undefined || value.homesEnabled !== undefined,
+    { message: "Provide at least one setting to update." }
+  );
 
 export const pressureWashingItemSchema = z.object({
   carsMovedConfirmed: z.boolean().optional(),
@@ -52,6 +62,7 @@ export const checkoutPreviewItemSchema = z
       .optional(),
     grassHeight: z.enum(["low", "medium", "tall"]).optional(),
     hasPets: z.enum(["yes", "no"]).optional(),
+    homeConfiguration: homeConfigurationSchema.optional(),
     homeQuoteId: z.number().int().positive().optional(),
     isSubscription: z.boolean().optional(),
     itemKind: z.enum([
@@ -100,6 +111,32 @@ export const checkoutPreviewItemSchema = z
     tipAmountCents: z.number().int().nonnegative().optional(),
   })
   .superRefine((value, ctx) => {
+    if (value.itemKind === "home_preorder") {
+      if (!value.homeConfiguration) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Choose a home configuration.",
+          path: ["homeConfiguration"],
+        });
+      }
+      if (
+        value.planId ||
+        value.isSubscription ||
+        value.tipAmountCents ||
+        value.scheduledStartAt ||
+        value.scheduledEndAt ||
+        value.timingType === "scheduled"
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "Home deposits cannot include service plans, tips, or appointment times.",
+          path: ["itemKind"],
+        });
+      }
+      return;
+    }
+
     if (value.timingType !== "scheduled") {
       return;
     }
@@ -149,6 +186,16 @@ export const checkoutPreviewRequestSchema = z
         code: z.ZodIssueCode.custom,
         message: "Either address or addressId is required",
         path: ["address"],
+      });
+    }
+    if (
+      value.tipAmountCents &&
+      value.items.some((item) => item.itemKind === "home_preorder")
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Home deposits cannot include tips.",
+        path: ["tipAmountCents"],
       });
     }
   });
