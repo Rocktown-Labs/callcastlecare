@@ -46,6 +46,11 @@ const homesDepositLabel = new Intl.NumberFormat("en-US", {
   style: "currency",
 }).format(HOME_PREORDER_DEPOSIT_CENTS / 100);
 
+// The shared switch's off track blends into this light card, so give both
+// settings switches a visible track in each state.
+const switchClassName =
+  "data-checked:bg-lime-500 data-unchecked:bg-slate-300 dark:data-unchecked:bg-slate-300";
+
 const getAdminSession = async () => {
   const response = await fetch(new URL("/api/v1/me", getServerUrl()), {
     credentials: "include",
@@ -421,6 +426,7 @@ const AdminSettingsRoute = () => {
                     ) : (
                       <Switch
                         checked={checkoutSettings.allowCashCheckout}
+                        className={switchClassName}
                         onCheckedChange={(checked) =>
                           void updateAllowCashCheckout(checked)
                         }
@@ -444,6 +450,7 @@ const AdminSettingsRoute = () => {
                       <Switch
                         aria-label="Show CastleCare Homes"
                         checked={checkoutSettings.homesEnabled}
+                        className={switchClassName}
                         disabled={isSavingHomes}
                         onCheckedChange={(checked) =>
                           void updateHomesEnabled(checked)
