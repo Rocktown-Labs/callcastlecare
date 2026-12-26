@@ -6,6 +6,7 @@ export * from "./geofence";
 export * from "./photo-checklist";
 export * from "./pricing";
 export * from "./provider-readiness";
+export * from "./pressure-washing";
 export * from "./scheduling";
 export * from "./stripe-catalog";
 export * from "./travel";

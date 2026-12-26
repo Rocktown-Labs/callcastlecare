@@ -42,7 +42,7 @@ export interface WindowWashingQuoteResult {
   isMinimumFloorApplied: boolean;
   /** Final calculated quote in dollars (MAX(100.00, rawSubtotal)) */
   finalPrice: number;
-  /** Deposit amount in dollars (flat $50.00) */
+  /** Deposit amount in dollars (flat $75.00) */
   depositAmount: number;
   /** Prices converted to integer cents for API & Stripe compatibility */
   cents: {
@@ -96,13 +96,13 @@ export function calculateWindowWashingQuote(
   const rawSubtotal = baseGlassCost + screenFee + ladderFee;
   const isMinimumFloorApplied = rawSubtotal < 100;
   const finalPrice = Math.max(100, rawSubtotal);
-  const depositAmount = 50;
+  const depositAmount = 75;
 
   return {
     baseGlassCost,
     cents: {
       baseGlassCostCents: Math.round(baseGlassCost * 100),
-      depositAmountCents: 5000,
+      depositAmountCents: 7500,
       finalPriceCents: Math.round(finalPrice * 100),
       ladderFeeCents: Math.round(ladderFee * 100),
       rawSubtotalCents: Math.round(rawSubtotal * 100),
@@ -135,7 +135,7 @@ export function runMockWindowWashingTests() {
     {
       expected: {
         baseGlassCost: 100, // 20 panes * $5
-        depositAmount: 50,
+        depositAmount: 75,
         estimatedPanes: 20,
         finalPrice: 100,
         isMinimumFloorApplied: false,
@@ -154,7 +154,7 @@ export function runMockWindowWashingTests() {
     {
       expected: {
         baseGlassCost: 200, // 20 panes * $10
-        depositAmount: 50,
+        depositAmount: 75,
         estimatedPanes: 20,
         finalPrice: 300, // 200 + 50 (20*$2.50) + 50
         isMinimumFloorApplied: false,
@@ -173,7 +173,7 @@ export function runMockWindowWashingTests() {
     {
       expected: {
         baseGlassCost: 300, // 30 panes * $10
-        depositAmount: 50,
+        depositAmount: 75,
         estimatedPanes: 30,
         finalPrice: 300,
         isMinimumFloorApplied: false,
@@ -192,7 +192,7 @@ export function runMockWindowWashingTests() {
     {
       expected: {
         baseGlassCost: 300, // 20 panes * $15
-        depositAmount: 50,
+        depositAmount: 75,
         estimatedPanes: 20,
         finalPrice: 300,
         isMinimumFloorApplied: false,

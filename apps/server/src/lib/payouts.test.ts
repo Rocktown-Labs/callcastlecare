@@ -4,6 +4,7 @@ import { createCompletionPayoutRecords } from "./payouts";
 
 const tables = vi.hoisted(() => ({
   earningsLedger: { name: "earningsLedger" },
+  orders: { name: "orders" },
   payouts: { name: "payouts" },
   tipHolds: { name: "tipHolds" },
   workers: { name: "workers" },
@@ -11,6 +12,7 @@ const tables = vi.hoisted(() => ({
 
 const mocks = vi.hoisted(() => ({
   dbInsert: vi.fn(),
+  dbQueryOrdersFindFirst: vi.fn(),
   dbQueryPayoutsFindFirst: vi.fn(),
   dbQueryWorkersFindFirst: vi.fn(),
   dbUpdate: vi.fn(),
@@ -22,6 +24,7 @@ vi.mock("@callcastlecare/db", () => ({
   db: {
     insert: mocks.dbInsert,
     query: {
+      orders: { findFirst: mocks.dbQueryOrdersFindFirst },
       payouts: { findFirst: mocks.dbQueryPayoutsFindFirst },
       workers: { findFirst: mocks.dbQueryWorkersFindFirst },
     },
@@ -31,6 +34,7 @@ vi.mock("@callcastlecare/db", () => ({
       callback({
         insert: mocks.dbInsert,
         query: {
+          orders: { findFirst: mocks.dbQueryOrdersFindFirst },
           payouts: { findFirst: mocks.dbQueryPayoutsFindFirst },
           workers: { findFirst: mocks.dbQueryWorkersFindFirst },
         },
@@ -45,6 +49,7 @@ vi.mock("@callcastlecare/db", () => ({
 
 vi.mock("@callcastlecare/db/schema/index", () => ({
   earningsLedger: tables.earningsLedger,
+  orders: tables.orders,
   payouts: tables.payouts,
   tipHolds: tables.tipHolds,
   workers: tables.workers,
@@ -89,6 +94,11 @@ beforeEach(() => {
     }
 
     return { values: () => [] };
+  });
+  mocks.dbQueryOrdersFindFirst.mockResolvedValue({
+    balanceStatus: "paid",
+    depositPaidCents: 0,
+    remainingBalanceCents: 0,
   });
   mocks.dbQueryPayoutsFindFirst.mockResolvedValue(payoutRow);
   mocks.dbQueryWorkersFindFirst.mockResolvedValue({

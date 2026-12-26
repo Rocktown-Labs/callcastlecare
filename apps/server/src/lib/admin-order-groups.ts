@@ -28,6 +28,7 @@ export type AdminOrderStatus =
 export const serviceLabels = {
   laundry: "Laundry",
   lawncare: "Lawn Care",
+  pressure_washing: "Pressure Washing",
   window_washing: "Window Washing",
 } as const;
 

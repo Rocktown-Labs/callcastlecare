@@ -3,6 +3,8 @@ import { Image } from "@unpic/react";
 import { Camera, MessageCircle, Share2 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { businessContact, getTelHref } from "@/lib/business-contact";
+
 const footerLinks = {
   company: [
     { href: "/about", label: "About" },
@@ -19,6 +21,7 @@ const footerLinks = {
     { href: "/services/lawncare", label: "Lawn Care" },
     { href: "/services/laundry", label: "Laundry" },
     { href: "/services/window-washing", label: "Window Washing" },
+    { href: "/services/pressure-washing", label: "Pressure Washing" },
     { href: "/earn", label: "Drive for us" },
   ],
   support: [
@@ -67,8 +70,8 @@ export default function Footer() {
               />
             </Link>
             <p className="mt-4 max-w-xs text-sm leading-6 text-white/45">
-              Premium home services on demand. Lawn Care, laundry, and Window
-              Washing for busy Arkansas households.
+              Premium home services on demand. Lawn Care, laundry, window
+              washing, and pressure washing for busy Arkansas households.
             </p>
             <div className="mt-6 flex gap-2">
               {socialLinks.map(({ icon: Icon, label }) => (
@@ -104,6 +107,12 @@ export default function Footer() {
                 {label}
               </a>
             ))}
+            <a href={`mailto:${businessContact.supportEmail}`}>
+              {businessContact.supportEmail}
+            </a>
+            {getTelHref() ? (
+              <a href={getTelHref() ?? undefined}>{businessContact.phone}</a>
+            ) : null}
           </FooterColumn>
           <FooterColumn title="Legal">
             {footerLinks.legal.map(({ href, label }) => (

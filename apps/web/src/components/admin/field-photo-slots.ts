@@ -1,4 +1,8 @@
-export type FieldServiceType = "laundry" | "lawncare" | "window_washing";
+export type FieldServiceType =
+  | "laundry"
+  | "lawncare"
+  | "pressure_washing"
+  | "window_washing";
 export type FieldPhase = "after" | "before";
 export type FieldAdminAction =
   | "arrived"
@@ -53,6 +57,33 @@ export const getFieldPhotoGroups = (
         phase: "after",
         slots: [
           { id: "dropoff", label: "Drop-off", mediaType: "laundry_dropoff" },
+        ],
+      },
+    ];
+  }
+
+  if (serviceType === "pressure_washing") {
+    return [
+      {
+        hint: "Before photos",
+        phase: "before",
+        slots: [
+          {
+            id: "service",
+            label: "Before",
+            mediaType: "pressure_washing_before",
+          },
+        ],
+      },
+      {
+        hint: "After photos",
+        phase: "after",
+        slots: [
+          {
+            id: "service",
+            label: "After",
+            mediaType: "pressure_washing_after",
+          },
         ],
       },
     ];
