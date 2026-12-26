@@ -21,6 +21,7 @@ import {
 
 import { logger } from "./logger";
 import { publishOutboxEvent } from "./outbox";
+import { isCrewApplicant } from "./provider-onboarding";
 import { enqueueMessage, QUEUE_TOPICS } from "./queue";
 
 const OFFER_EXPIRATION_SECONDS = 120;
@@ -155,8 +156,10 @@ const getEligibleWorkers = async (input: {
   const orderLongitude = toNumberOrNull(address.longitude);
 
   const withDistance = candidates
-    .filter((candidate) =>
-      candidate.servicesOffered.includes(order.serviceType)
+    .filter(
+      (candidate) =>
+        candidate.servicesOffered.includes(order.serviceType) &&
+        !isCrewApplicant(candidate)
     )
     .map((candidate) => {
       const workerLatitude = toNumberOrNull(candidate.currentLatitude);

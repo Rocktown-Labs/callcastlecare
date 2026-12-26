@@ -1,11 +1,12 @@
 import { Button } from "@callcastlecare/ui/components/button";
 import { Image } from "@unpic/react";
-import { ArrowRight, Briefcase, Car, Wrench } from "lucide-react";
+import { ArrowRight, Box, Droplets, Grid2x2, Scissors } from "lucide-react";
 
 const serviceHighlights = [
-  { icon: Car, label: "Laundry delivery" },
-  { icon: Wrench, label: "Lawn Care pros" },
-  { icon: Briefcase, label: "Window Washing" },
+  { icon: Scissors, label: "Lawn Care" },
+  { icon: Box, label: "Laundry" },
+  { icon: Grid2x2, label: "Window Washing" },
+  { icon: Droplets, label: "Pressure Washing" },
 ] as const;
 
 export default function EarnHero() {
@@ -16,18 +17,18 @@ export default function EarnHero() {
           <div className="space-y-4">
             <div className="inline-flex items-center rounded-full border border-lime-400/30 bg-lime-400/10 px-3 py-1 text-sm font-medium text-lime-300">
               <span className="mr-2 size-2 rounded-full bg-lime-400" />
-              Now onboarding providers
+              Now onboarding Independent Pros
             </div>
             <h1 className="text-4xl font-bold text-white sm:text-5xl lg:text-7xl">
               Work when you want.
               <span className="block text-lime-300">Earn like royalty.</span>
             </h1>
             <p className="max-w-2xl text-lg leading-8 text-white/65">
-              Join the CastleCare provider network for lawn care, laundry
-              pickup, and window washing on your schedule. Keep up to{" "}
-              <span className="font-semibold text-lime-300">80%</span> of what
-              you earn as we build from Arkansas toward an on-demand home
-              service network city by city.
+              Two ways in. Run your own route as an Independent Pro Partner and
+              keep up to{" "}
+              <span className="font-semibold text-lime-300">80%</span> of every
+              job, or join the free CastleCare Field Crew waitlist for a company
+              van, equipment, and a set schedule as routes grow across Arkansas.
             </p>
           </div>
 
@@ -37,7 +38,7 @@ export default function EarnHero() {
                 className="h-12 rounded-full bg-lime-300 px-6 text-sm font-semibold text-slate-950 hover:bg-lime-200"
                 size="lg"
               >
-                Start earning today
+                Choose your track
                 <ArrowRight className="ml-2 size-4" />
               </Button>
             </a>
@@ -52,7 +53,7 @@ export default function EarnHero() {
             </a>
           </div>
 
-          <div className="grid gap-3 pt-2 text-sm text-white/60 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 pt-2 text-sm text-white/60 sm:grid-cols-4">
             {serviceHighlights.map(({ icon: Icon, label }) => (
               <div className="flex items-center gap-2" key={label}>
                 <Icon className="size-5 text-lime-300" />

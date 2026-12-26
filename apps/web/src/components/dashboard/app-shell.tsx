@@ -30,6 +30,12 @@ interface AppShellProps {
   variant: AppShellVariant;
 }
 
+const shellSubtitle: Record<AppShellVariant, string> = {
+  admin: "Admin workspace",
+  customer: "Customer account",
+  provider: "Provider account",
+};
+
 const getNavigation = (variant: AppShellVariant, isAdmin: boolean) => {
   if (variant === "provider") {
     return [
@@ -273,7 +279,7 @@ export const AppShell = ({
             <div>
               <p className="font-black text-slate-950">CastleCare</p>
               <p className="text-xs font-semibold text-slate-500">
-                {variant === "admin" ? "Admin workspace" : "Customer account"}
+                {shellSubtitle[variant]}
               </p>
             </div>
           </div>
@@ -328,9 +334,7 @@ export const AppShell = ({
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="font-black">CastleCare</p>
-              <p className="text-xs text-slate-500">
-                {variant === "admin" ? "Admin workspace" : "Customer account"}
-              </p>
+              <p className="text-xs text-slate-500">{shellSubtitle[variant]}</p>
             </div>
             <Button
               className="rounded-full"

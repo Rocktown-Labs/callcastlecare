@@ -1,7 +1,6 @@
 import { Button } from "@callcastlecare/ui/components/button";
-import { Link } from "@tanstack/react-router";
 import { Image } from "@unpic/react";
-import { ArrowRight, Box, Grid2x2, Scissors } from "lucide-react";
+import { ArrowRight, Box, Droplets, Grid2x2, Scissors } from "lucide-react";
 
 const services = [
   {
@@ -34,6 +33,20 @@ const services = [
     requirements: ["Reliable vehicle", "Window tools", "Ladder safety"],
     title: "Window Washing professional",
   },
+  {
+    color: "text-violet-300",
+    description:
+      "Driveways, patios, siding, and fences. Bring a matched machine and surface cleaner, or request a provided kit.",
+    icon: Droplets,
+    id: "pressure-washing",
+    image: "/callcastlecare/media/technician-van-night.png",
+    requirements: [
+      "Truck, SUV, or trailer",
+      "Pressure washer matched to your surface cleaner",
+      "Eye protection and safe chemical handling",
+    ],
+    title: "Pressure Washing professional",
+  },
 ] as const;
 
 export default function EarnServices() {
@@ -45,12 +58,12 @@ export default function EarnServices() {
             Choose your lane
           </h2>
           <p className="mt-4 text-lg leading-8 text-white/60">
-            Whether you want flexible side income or a full-time service
-            business, CastleCare gives you a path to get moving.
+            Four core lanes. Pick one or stack several, then choose the track
+            that fits how you want to work.
           </p>
         </div>
 
-        <div className="flex snap-x gap-5 overflow-x-auto pb-4 md:grid md:grid-cols-2 md:overflow-visible lg:grid-cols-3">
+        <div className="flex snap-x gap-5 overflow-x-auto pb-4 md:grid md:grid-cols-2 md:overflow-visible xl:grid-cols-4">
           {services.map(
             ({
               color,
@@ -105,12 +118,12 @@ export default function EarnServices() {
                     </ul>
                   </div>
 
-                  <Link className="mt-6" to="/sign-in">
+                  <a className="mt-6" href="#apply">
                     <Button className="h-11 w-full rounded-full border border-white/10 bg-white/[0.04] text-white hover:bg-white/10">
                       Apply now
                       <ArrowRight className="ml-2 size-4" />
                     </Button>
-                  </Link>
+                  </a>
                 </div>
               </article>
             )

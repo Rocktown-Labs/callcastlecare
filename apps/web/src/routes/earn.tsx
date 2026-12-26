@@ -14,7 +14,7 @@ const siteUrl = "https://callcastlecare.com";
 const earnUrl = `${siteUrl}/earn`;
 const earnTitle = "Earn with CastleCare | Home Service Jobs Across Arkansas";
 const earnDescription =
-  "Apply to provide lawn care, laundry pickup, or window washing across Arkansas as CastleCare builds its on-demand home service provider network.";
+  "Apply to provide lawn care, laundry, window washing, or pressure washing across Arkansas as an Independent Pro Partner, or join the free CastleCare Field Crew waitlist.";
 const earnImage = `${siteUrl}/callcastlecare/media/earn-og.png`;
 
 const EarnRoute = () => (
@@ -66,6 +66,7 @@ export const Route = createFileRoute("/earn")({
                 "lawn care provider opportunities",
                 "laundry pickup and wash and fold provider opportunities",
                 "window washing provider opportunities",
+                "pressure washing provider opportunities",
                 "on-demand home service jobs in Arkansas",
               ],
               description: earnDescription,

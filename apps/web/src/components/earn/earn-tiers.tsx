@@ -2,10 +2,11 @@ import { Button } from "@callcastlecare/ui/components/button";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 
 const standardTierFeatures = [
-  "Express background & MVR check included ($50 one-time fee).",
-  "Guaranteed route priority in your preferred zip code.",
-  "Starting 60/40 payout split on day one.",
-  "Bring your own equipment, earn on your schedule.",
+  "Express background and MVR screening for a $50 one-time fee.",
+  "Claim 2-hour route blocks in the ZIP codes you choose.",
+  "Start at 60/40. Reach Gold 70/30 after 25 jobs at 4.7 stars.",
+  "Reach Elite 80/20 after 75 jobs at 4.9 stars.",
+  "Stripe Connect payouts unlock after screening approval.",
 ] as const;
 
 export default function EarnTiers() {
@@ -20,9 +21,10 @@ export default function EarnTiers() {
             The Economics of Performance
           </h2>
           <p className="mt-4 text-lg leading-8 text-white/60">
-            One-time $50 onboarding covers express background and MVR screening.
-            Start at 60/40 and earn up to an elite 80/20 split as your 5-star
-            reviews grow.
+            For Independent Pro Partners, a one-time $50 fee covers express
+            background and MVR screening. Start at 60/40 and climb to an Elite
+            80/20 split as your ratings grow. Field Crew applications are always
+            free.
           </p>
         </div>
 
@@ -39,8 +41,8 @@ export default function EarnTiers() {
                 <span className="text-white/60">one-time background check</span>
               </div>
               <p className="mt-3 text-white/60">
-                Express same-day background and MVR review. Immediate route
-                access.
+                Express background and MVR review. Route blocks open once you
+                are approved.
               </p>
             </div>
 

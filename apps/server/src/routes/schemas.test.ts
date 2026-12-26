@@ -10,6 +10,8 @@ import {
   adminWorkerUpdateRequestSchema,
   checkoutPreviewItemSchema,
   checkoutPreviewRequestSchema,
+  providerApplicationSchema,
+  providerProfileRequestSchema,
   publicQuoteRequestSchema,
   sendLoginCodeRequestSchema,
   supportRequestSchema,
@@ -258,6 +260,76 @@ describe("admin dispatch and route schemas", () => {
     expect(
       adminRouteStatusRequestSchema.safeParse({ status: "flying" }).success
     ).toBe(false);
+  });
+});
+
+describe("provider application schemas", () => {
+  const baseApplication = {
+    address: {
+      city: "Little Rock",
+      state: "AR",
+      streetAddress: "1 Main St",
+      zip: "72201",
+    },
+    availability: [{ day: "mon", window: "morning" }],
+    crew: {
+      canLift50: true,
+      comfortableOutdoors: true,
+      familiarity: [],
+      hasDriversLicense: true,
+    },
+    dateOfBirth: "1990-01-01",
+    email: "casey@example.test",
+    equipment: { mower: "own" },
+    equipmentDetails: { mower: "gas" },
+    firstName: "Casey",
+    lanes: ["lawncare"],
+    lastName: "Rivera",
+    phone: "(501) 555-0134",
+    serviceArea: { radiusMiles: 15, towns: [] },
+    standardsAccepted: true,
+    workerPath: "w2_applicant",
+  };
+
+  it("accepts a valid crew application", () => {
+    expect(providerApplicationSchema.safeParse(baseApplication).success).toBe(
+      true
+    );
+  });
+
+  it("rejects nested or oversized equipment maps", () => {
+    expect(
+      providerApplicationSchema.safeParse({
+        ...baseApplication,
+        equipmentDetails: { mower: { nested: true } },
+      }).success
+    ).toBe(false);
+    const tooMany = Object.fromEntries(
+      Array.from({ length: 101 }, (_, index) => [`item_${index}`, "own"])
+    );
+    expect(
+      providerApplicationSchema.safeParse({
+        ...baseApplication,
+        equipment: tooMany,
+      }).success
+    ).toBe(false);
+  });
+
+  it("normalizes hyphenated and underscored service lanes for profiles", () => {
+    const result = providerProfileRequestSchema.safeParse({
+      email: "casey@example.test",
+      firstName: "Casey",
+      lastName: "Rivera",
+      phone: "(501) 555-0134",
+      servicesOffered: ["pressure-washing", "window_washing"],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.servicesOffered).toEqual([
+        "pressure_washing",
+        "window_washing",
+      ]);
+    }
   });
 });
 

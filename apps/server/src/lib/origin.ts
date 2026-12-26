@@ -30,6 +30,21 @@ export const getPrimaryOrigin = (value: string | undefined) =>
   parseAllowedOrigins(value)[0] ?? value;
 
 /**
+ * Resolve the single canonical app origin used for redirect URLs and provider
+ * screening checkout parameters across route modules. Retried checkout
+ * requests with the same idempotency key must derive identical URLs.
+ */
+export const resolveRequestOrigin = (input: {
+  configuredOrigin: string | undefined;
+  requestUrl: string;
+}) => {
+  const configured = getPrimaryOrigin(input.configuredOrigin);
+  return configured && configured !== "*"
+    ? configured
+    : new URL(input.requestUrl).origin;
+};
+
+/**
  * Credentialed CORS must never reflect arbitrary origins. Accept the
  * configured origin list exactly, plus localhost in non-production so local
  * development keeps working without weakening the deployed allowlist.
