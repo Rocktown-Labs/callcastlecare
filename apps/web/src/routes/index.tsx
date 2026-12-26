@@ -8,7 +8,7 @@ import ServicesSection from "@/components/home/services";
 const siteUrl = "https://callcastlecare.com";
 const homeTitle = "CastleCare | Fast & Affordable Home Services, On Demand";
 const homeDescription =
-  "Book fast, affordable lawn care, laundry pickup, and window washing with CastleCare across Arkansas.";
+  "Book fast, affordable lawn care, laundry pickup, window washing, and pressure washing with CastleCare across Arkansas.";
 const homeImage = `${siteUrl}/callcastlecare/media/home-og.png`;
 
 const HomeComponent = () => (
@@ -70,6 +70,7 @@ export const Route = createFileRoute("/")({
                 "Lawn Care",
                 "Laundry pickup and wash and fold",
                 "Window Washing",
+                "Pressure Washing",
               ].map((name) => ({
                 "@type": "Offer",
                 itemOffered: {
