@@ -533,7 +533,7 @@ const handleProviderExpressOnboarding = async (input: {
   }
 
   // Keep the first payment as the record. A second paid session (two tabs,
-  // a stale link) is flagged for an admin refund instead of overwriting it.
+  // a stale link) is logged for admin follow-up instead of overwriting it.
   const existingWorker = await db.query.workers.findFirst({
     where: eq(workers.userId, user.id),
   });

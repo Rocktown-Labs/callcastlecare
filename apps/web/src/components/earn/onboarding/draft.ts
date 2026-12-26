@@ -202,6 +202,11 @@ const asObject = <T extends object>(value: unknown, fallback: T): T =>
     ? { ...fallback, ...(value as T) }
     : fallback;
 
+const stringList = (value: unknown, fallback: readonly string[]) =>
+  Array.isArray(value)
+    ? value.filter((entry): entry is string => typeof entry === "string")
+    : [...fallback];
+
 export const loadDraft = (): ApplicationDraft => {
   if (typeof window === "undefined") {
     return initialDraft;
@@ -227,16 +232,22 @@ export const loadDraft = (): ApplicationDraft => {
           providerLanes.includes(lane)
         )
       : initialDraft.lanes;
+    const pressure = asObject(parsed.pressure, initialDraft.pressure);
     return {
       ...initialDraft,
       ...parsed,
+      availability: stringList(parsed.availability, initialDraft.availability),
+      crewFamiliarity: stringList(
+        parsed.crewFamiliarity,
+        initialDraft.crewFamiliarity
+      ),
       equipment: asObject(parsed.equipment, initialDraft.equipment),
       experienceYears: asObject(
         parsed.experienceYears,
         initialDraft.experienceYears
       ),
       lanes,
-      pressure: asObject(parsed.pressure, initialDraft.pressure),
+      pressure: { ...pressure, tips: stringList(pressure.tips, []) },
       track,
     };
   } catch {
@@ -405,7 +416,8 @@ export const validateStep = (
     for (const lane of draft.lanes) {
       const years = toNumber(draft.experienceYears[lane] ?? "");
       if (years === null || years < 0 || years > 60) {
-        errors[`experience.${lane}`] = "Enter years of experience (0 is fine).";
+        errors[`experienceYears.${lane}`] =
+          "Enter years of experience (0 is fine).";
       }
     }
     if (draft.track === "contractor_1099") {
@@ -465,7 +477,7 @@ export const validateStep = (
 
   if (step === "vehicle") {
     if (!draft.vehicleMake || !draft.vehicleModel || !draft.vehicleYear) {
-      errors.vehicle = "Pick your vehicle from the lookup.";
+      errors.vehicleMake = "Pick your vehicle from the lookup.";
     }
     if (!draft.cargoSize) {
       errors.cargoSize = "Pick your cargo space.";

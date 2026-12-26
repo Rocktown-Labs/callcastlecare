@@ -66,11 +66,12 @@ export const createDevMediaBucket = (
       options?: { httpMetadata?: { contentType?: string } }
     ) {
       const target = resolve(key);
-      await mkdir(path.dirname(target), { recursive: true });
-      await writeFile(target, await toBuffer(value));
+      await mkdir(path.dirname(target), { mode: 0o700, recursive: true });
+      await writeFile(target, await toBuffer(value), { mode: 0o600 });
       await writeFile(
         `${target}.meta.json`,
-        JSON.stringify(options?.httpMetadata ?? {})
+        JSON.stringify(options?.httpMetadata ?? {}),
+        { mode: 0o600 }
       );
       return { key };
     },

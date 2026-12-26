@@ -140,6 +140,25 @@ describe("evaluateProviderReadiness", () => {
     expect(result.equipmentWarnings).toHaveLength(2);
   });
 
+  it("does not treat an unknown ownership value as owned gear", () => {
+    const result = evaluateProviderReadiness({
+      availabilityWindowCount: 2,
+      equipment: {
+        lawn_bags_fuel: "own",
+        leaf_blower: "own",
+        mower: "yes",
+        string_trimmer: "own",
+      } as unknown as Record<string, "own">,
+      experienceYears: { lawncare: 3 },
+      hasInsurance: true,
+      hasVehicle: true,
+      lanes: ["lawncare"],
+      workerPath: "contractor_1099",
+    });
+    expect(result.status).toBe("not_yet");
+    expect(reasonText(result)).toContain("required equipment");
+  });
+
   it("is not_yet when required equipment is unanswered or no vehicle", () => {
     const result = evaluateProviderReadiness({
       availabilityWindowCount: 2,

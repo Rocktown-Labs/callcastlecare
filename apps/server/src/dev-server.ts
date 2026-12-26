@@ -4,6 +4,9 @@ import { app } from "./app";
 import { createDevMediaBucket } from "./lib/dev-media-bucket";
 
 const port = Number(process.env.PORT ?? 3000);
+if (!Number.isFinite(port)) {
+  throw new TypeError(`Invalid PORT: ${process.env.PORT}`);
+}
 const devBindings = { MEDIA_BUCKET: createDevMediaBucket() };
 
 serve(

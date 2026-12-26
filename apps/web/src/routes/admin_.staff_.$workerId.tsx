@@ -1,5 +1,6 @@
 import {
   equipmentOwnershipLabels,
+  equipmentOwnershipOptions,
   normalizeProviderLane,
   providerEquipmentCatalog,
   providerLaneLabels,
@@ -7,7 +8,6 @@ import {
   providerWorkerPathLabels,
 } from "@callcastlecare/api";
 import type {
-  EquipmentOwnership,
   ProviderReadinessResult,
   ProviderReadinessStatus,
   ProviderWorkerPath,
@@ -269,9 +269,10 @@ const ProviderApplicationSection = ({
               </p>
               <ul className="mt-2 grid gap-1 text-sm">
                 {providerEquipmentCatalog[lane].map((item) => {
-                  const ownership = profile.equipment.ownership[item.id] as
-                    | EquipmentOwnership
-                    | undefined;
+                  const rawOwnership = profile.equipment.ownership[item.id];
+                  const ownership = equipmentOwnershipOptions.find(
+                    (option) => option === rawOwnership
+                  );
                   return (
                     <li className="flex justify-between gap-2" key={item.id}>
                       <span className="text-slate-700">{item.label}</span>
@@ -542,7 +543,7 @@ const StaffDetailRoute = () => {
             </div>
           </section>
 
-          {detail.providerProfile ? (
+          {detail.providerProfile?.workerPath ? (
             <ProviderApplicationSection
               profile={detail.providerProfile}
               workerId={worker.id}

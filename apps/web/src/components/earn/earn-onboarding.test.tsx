@@ -7,6 +7,7 @@ import { draftStorageKey, initialDraft } from "./onboarding/draft";
 import type { ApplicationDraft } from "./onboarding/draft";
 
 const navigate = vi.hoisted(() => vi.fn());
+const sessionState = vi.hoisted(() => ({ pending: false }));
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...((await importOriginal()) as object),
@@ -16,7 +17,10 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     useSession: () => ({
-      data: { user: { email: "casey@example.test", id: "user-1" } },
+      data: sessionState.pending
+        ? null
+        : { user: { email: "casey@example.test", id: "user-1" } },
+      isPending: sessionState.pending,
     }),
   },
 }));
@@ -68,6 +72,7 @@ describe("EarnOnboarding", () => {
 
   beforeEach(() => {
     navigate.mockReset();
+    sessionState.pending = false;
     assign.mockReset();
     Object.defineProperty(window, "location", {
       configurable: true,
@@ -80,6 +85,17 @@ describe("EarnOnboarding", () => {
       configurable: true,
       value: originalLocation,
     });
+  });
+
+  it("waits for the auth session before showing password fields", () => {
+    seed({ ...baseDraft, track: "w2_applicant" });
+    sessionState.pending = true;
+    render(<EarnOnboarding />);
+    clickNext();
+    expect(screen.getByText("Checking your sign-in status...")).toBeTruthy();
+    expect(screen.queryByLabelText("Create password")).toBeNull();
+    clickNext();
+    expect(screen.getByText("Checking your sign-in status...")).toBeTruthy();
   });
 
   it("leads with both tracks and recommends Independent Pro", () => {

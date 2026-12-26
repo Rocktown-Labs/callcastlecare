@@ -296,7 +296,14 @@ export const providerProfileRequestSchema = z.object({
   servicesOffered: z
     .array(
       z
-        .enum(["lawncare", "laundry", "window-washing", "pressure-washing"])
+        .enum([
+          "lawncare",
+          "laundry",
+          "window-washing",
+          "window_washing",
+          "pressure-washing",
+          "pressure_washing",
+        ])
         // Store the underscore spelling dispatch matches against order types.
         .transform((value) => value.replaceAll("-", "_"))
     )
@@ -540,9 +547,23 @@ export const providerApplicationSchema = z
     ),
     email: z.email(),
     equipment: z
-      .record(z.string(), z.enum(["own", "need_provided", "can_buy"]))
+      .record(
+        z.string().trim().min(1).max(64),
+        z.enum(["own", "need_provided", "can_buy"])
+      )
+      .refine((record) => Object.keys(record).length <= 100, {
+        message: "Too many equipment entries",
+      })
       .default({}),
-    equipmentDetails: z.record(z.string(), z.unknown()).default({}),
+    equipmentDetails: z
+      .record(
+        z.string().trim().min(1).max(64),
+        z.union([z.string().max(500), z.number().finite(), z.boolean()])
+      )
+      .refine((record) => Object.keys(record).length <= 100, {
+        message: "Too many equipment detail entries",
+      })
+      .default({}),
     experienceYears: z
       .record(z.string(), z.number().min(0).max(60))
       .default({}),

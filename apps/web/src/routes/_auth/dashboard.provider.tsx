@@ -139,7 +139,8 @@ const usePortal = () => {
       setPortal((await response.json()) as ProviderPortal);
       setStatus("ready");
     } catch {
-      setStatus("error");
+      // Keep an already-loaded portal on screen; a failed refresh must not wipe it.
+      setStatus((current) => (current === "ready" ? "ready" : "error"));
     }
   }, []);
 

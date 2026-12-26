@@ -124,6 +124,18 @@ describe("Independent Pro draft", () => {
     track: "contractor_1099",
   };
 
+  it("reports experience errors under the experienceYears key", () => {
+    const errors = validateStep(
+      "services",
+      { ...proDraft, experienceYears: { "pressure-washing": "" } },
+      secrets,
+      noFiles,
+      { signedIn: false }
+    );
+    expect(errors["experienceYears.pressure-washing"]).toBeDefined();
+    expect(errors["experience.pressure-washing"]).toBeUndefined();
+  });
+
   it("requires vehicle and screening consent", () => {
     const errors = validateStep(
       "vehicle",
@@ -132,7 +144,7 @@ describe("Independent Pro draft", () => {
       noFiles,
       { signedIn: false }
     );
-    expect(errors.vehicle).toBeDefined();
+    expect(errors.vehicleMake).toBeDefined();
     expect(errors.screeningConsent).toBeDefined();
   });
 
@@ -203,6 +215,23 @@ describe("account step", () => {
 });
 
 describe("loadDraft", () => {
+  it("sanitizes non-array lists in a stored draft", () => {
+    window.localStorage.setItem(
+      draftStorageKey,
+      JSON.stringify({
+        availability: { bad: true },
+        crewFamiliarity: 3,
+        pressure: { tips: 5 },
+        track: "contractor_1099",
+      })
+    );
+    const draft = loadDraft();
+    expect(draft.availability).toEqual(initialDraft.availability);
+    expect(draft.crewFamiliarity).toEqual(initialDraft.crewFamiliarity);
+    expect(draft.pressure.tips).toEqual([]);
+    window.localStorage.removeItem(draftStorageKey);
+  });
+
   it("drops an unknown track and unknown lanes from a stored draft", () => {
     window.localStorage.setItem(
       draftStorageKey,

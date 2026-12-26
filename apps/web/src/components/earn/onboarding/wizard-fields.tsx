@@ -37,7 +37,11 @@ export const parseAddressString = (address: string) => {
   const zipMatch = address.match(/\b(?<zip>\d{5})(?:-\d{4})?\b/u);
   const zip = zipMatch?.groups?.zip ?? "";
 
-  const stateMatch = address.match(/\b(?<state>[A-Z]{2})\b(?:\s+\d{5})?/iu);
+  // Only trust a two-letter token when it is tied to the ZIP or closes the
+  // final comma segment, so street suffixes ("St", "Dr") are not read as states.
+  const stateMatch =
+    address.match(/\b(?<state>[A-Z]{2})\s+\d{5}(?:-\d{4})?\b/iu) ??
+    address.match(/,\s*(?<state>[A-Z]{2})\s*$/iu);
   const state = stateMatch?.groups?.state?.toUpperCase() ?? "";
 
   let city = "";

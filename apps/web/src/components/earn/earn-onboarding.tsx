@@ -129,8 +129,12 @@ const readError = async (response: Response) => {
 // oxlint-disable-next-line complexity -- One orchestrator for both tracks; step bodies live in steps.tsx.
 export default function EarnOnboarding() {
   const navigate = useNavigate();
-  const { data: session } = authClient.useSession();
+  const { data: session, isPending: isSessionPending } =
+    authClient.useSession();
   const signedIn = Boolean(session?.user);
+  // Hold account validation until Better Auth settles the session so a signed-in
+  // applicant is never asked for a password.
+  const sessionPending = Boolean(isSessionPending) && !signedIn;
   const [draft, setDraft] = useState<ApplicationDraft>(initialDraft);
   const [hydrated, setHydrated] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
@@ -299,6 +303,10 @@ export default function EarnOnboarding() {
   };
 
   const next = () => {
+    if (sessionPending && activeStep === "account") {
+      toast("Checking your sign-in status. One moment.");
+      return;
+    }
     const stepErrors = validateStep(activeStep, draft, secrets, files, {
       signedIn,
     });
@@ -320,6 +328,7 @@ export default function EarnOnboarding() {
     files,
     readiness,
     secrets,
+    sessionPending,
     setFiles: patchFiles,
     setSecrets: patchSecrets,
     signedIn,

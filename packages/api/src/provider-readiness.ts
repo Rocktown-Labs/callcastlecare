@@ -345,7 +345,7 @@ export const evaluateProviderReadiness = (
         providedKitItems.push(label);
       } else if (ownership === "can_buy" && item.required) {
         plannedPurchases.push(item.label);
-      } else if (!ownership && item.required) {
+      } else if (ownership !== "own" && item.required) {
         unansweredRequired += 1;
       }
     }

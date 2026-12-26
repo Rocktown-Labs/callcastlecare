@@ -15,8 +15,8 @@ const AuthLayout = () => {
   const isAdmin = Boolean(user && "role" in user && user.role === "admin");
   const isProviderPage = useRouterState({
     select: (state) =>
-      state.matches.some(
-        (match) => match.routeId === "/_auth/dashboard/provider"
+      state.matches.some((match) =>
+        match.routeId.startsWith("/_auth/dashboard/provider")
       ),
   });
 

@@ -71,6 +71,7 @@ export interface StepProps {
   readiness: ProviderReadinessResult;
   secrets: ApplicationSecrets;
   setFiles: (patch: Partial<ApplicationFiles>) => void;
+  sessionPending: boolean;
   setSecrets: (patch: Partial<ApplicationSecrets>) => void;
   signedIn: boolean;
   update: (patch: Partial<ApplicationDraft>) => void;
@@ -198,12 +199,37 @@ export const TrackStep = ({ draft, errors, update }: StepProps) => (
   </div>
 );
 
+const AccountAccessNote = ({
+  sessionPending,
+  signedIn,
+}: {
+  sessionPending: boolean;
+  signedIn: boolean;
+}) => {
+  if (sessionPending) {
+    return (
+      <p className="rounded-2xl border border-white/15 bg-white/[0.05] p-4 text-sm text-white/65">
+        Checking your sign-in status...
+      </p>
+    );
+  }
+  if (signedIn) {
+    return (
+      <p className="rounded-2xl border border-lime-300/25 bg-lime-300/10 p-4 text-sm text-lime-100">
+        You are signed in. This application attaches to your current account.
+      </p>
+    );
+  }
+  return null;
+};
+
 export const AccountStep = ({
   draft,
   errors,
   onAddressChange,
   onAddressSelect,
   secrets,
+  sessionPending,
   setSecrets,
   signedIn,
   update,
@@ -233,7 +259,7 @@ export const AccountStep = ({
       />
       <WizardInput
         autoComplete="email"
-        disabled={signedIn}
+        disabled={signedIn || sessionPending}
         error={errors.email}
         icon={Mail}
         id="earn-email"
@@ -272,10 +298,8 @@ export const AccountStep = ({
     </div>
 
     <div>
-      <Label className="text-white/72" htmlFor="earn-address">
-        Home address
-      </Label>
-      <div className="mt-2" id="earn-address">
+      <Label className="text-white/72">Home address</Label>
+      <div className="mt-2">
         <RadarAddressInput
           error={errors.streetAddress}
           isValidated={draft.addressValidated}
@@ -316,10 +340,8 @@ export const AccountStep = ({
       </div>
     </div>
 
-    {signedIn ? (
-      <p className="rounded-2xl border border-lime-300/25 bg-lime-300/10 p-4 text-sm text-lime-100">
-        You are signed in. This application attaches to your current account.
-      </p>
+    {signedIn || sessionPending ? (
+      <AccountAccessNote sessionPending={sessionPending} signedIn={signedIn} />
     ) : (
       <div className="grid gap-4 sm:grid-cols-2">
         <WizardInput
@@ -409,7 +431,7 @@ export const ServicesStep = ({ draft, errors, update }: StepProps) => {
                 {selected ? (
                   <div className="mt-3">
                     <TextField
-                      error={errors[`experience.${lane}`]}
+                      error={errors[`experienceYears.${lane}`]}
                       id={`earn-experience-${lane}`}
                       inputMode="decimal"
                       label="Years of experience"
@@ -925,7 +947,7 @@ export const VehicleProofStep = ({
     <SectionCard title="Vehicle">
       <div className="grid gap-4 sm:grid-cols-2">
         <VehicleLookup
-          error={errors.vehicle}
+          error={errors.vehicleMake}
           onClear={() =>
             update({
               vehicleLabel: "",
@@ -990,9 +1012,7 @@ export const VehicleProofStep = ({
           label="Equipment photos"
           multiple
           note="Up to 6 photos, 25 MB each"
-          onChange={(equipmentPhotos) =>
-            setFiles({ equipmentPhotos: equipmentPhotos.slice(0, 6) })
-          }
+          onChange={(equipmentPhotos) => setFiles({ equipmentPhotos })}
         />
         {draft.lanes.includes("pressure-washing") ? (
           <FilePicker

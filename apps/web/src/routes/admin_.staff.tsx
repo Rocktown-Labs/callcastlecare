@@ -79,7 +79,7 @@ interface WorkerRecord {
   providerProfile?: {
     equipmentWarnings: string[];
     readiness: { status: ProviderReadinessStatus } | null;
-    workerPath: ProviderWorkerPath;
+    workerPath: ProviderWorkerPath | null;
   } | null;
   serviceRadiusMiles: number;
   servicesOffered: string[];

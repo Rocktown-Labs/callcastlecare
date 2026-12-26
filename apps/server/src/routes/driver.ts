@@ -644,6 +644,7 @@ const submitProviderApplication = async (
         cancelUrl: `${origin}/dashboard/provider?checkout=cancelled`,
         checkoutSessionId: Date.now(),
         customerEmail: email,
+        idempotencyKey: `provider-screening/${applicantUser.id}`,
         metadata: {
           email,
           firstName: application.firstName,
@@ -894,9 +895,12 @@ export const driverRoutes = new Hono<AppEnv>()
     }
     const disposition =
       c.req.query("download") === "1" ? "attachment" : "inline";
+    const asciiName =
+      document.name.replaceAll(/[^\w.-]+/gu, "_").slice(-80) || "file";
+    const encodedName = encodeURIComponent(document.name);
     return c.body(object.body, 200, {
       "Cache-Control": "private, no-store",
-      "Content-Disposition": `${disposition}; filename="${document.name.replaceAll(/["\\\r\n]/gu, "")}"`,
+      "Content-Disposition": `${disposition}; filename="${asciiName}"; filename*=UTF-8''${encodedName}`,
       "Content-Type": document.contentType,
       "X-Content-Type-Options": "nosniff",
     });
@@ -1072,27 +1076,49 @@ export const driverRoutes = new Hono<AppEnv>()
       typeof existingWorker.applicationFormData === "object"
         ? (existingWorker.applicationFormData as Record<string, unknown>)
         : {};
-    // Track and uploaded documents are owned by the v3 apply and documents
-    // routes. A profile save keeps them instead of silently dropping them.
+    // Track, uploaded documents, and compliance fields are owned by the v3
+    // apply and documents routes. A profile save keeps them instead of letting
+    // a client overwrite or drop them.
     const {
+      dateOfBirth: _clientDateOfBirth,
       documents: _clientDocuments,
+      plan: _clientPlan,
+      screeningConsent: _clientScreeningConsent,
+      screeningPaidVia: _clientScreeningPaidVia,
+      source: _clientSource,
+      standardsAcceptedAt: _clientStandardsAcceptedAt,
+      submittedAt: _clientSubmittedAt,
       workerPath: _clientWorkerPath,
       ...clientFormData
     } = payload.applicationFormData ?? {};
+    const serverOwnedFormFields = {
+      dateOfBirth: existingForm.dateOfBirth,
+      documents: existingForm.documents,
+      plan: existingForm.plan,
+      screeningConsent: existingForm.screeningConsent,
+      screeningPaidVia: existingForm.screeningPaidVia,
+      source: existingForm.source,
+      standardsAcceptedAt: existingForm.standardsAcceptedAt,
+      submittedAt: existingForm.submittedAt,
+      workerPath: existingForm.workerPath,
+    };
     const applicationFormData = {
       ...existingForm,
       ...clientFormData,
-      ...(existingForm.workerPath
-        ? { workerPath: existingForm.workerPath }
-        : {}),
-      ...(existingForm.documents ? { documents: existingForm.documents } : {}),
+      ...Object.fromEntries(
+        Object.entries(serverOwnedFormFields).filter(
+          ([, value]) => value !== undefined
+        )
+      ),
     };
+    const nextEquipmentJson =
+      payload.equipmentJson ?? existingWorker?.equipmentJson ?? null;
     const rows = await db
       .insert(workers)
       .values({
         applicationFormData,
         email: payload.email.trim().toLowerCase(),
-        equipmentJson: payload.equipmentJson ?? null,
+        equipmentJson: nextEquipmentJson,
         firstName: payload.firstName,
         lastName: payload.lastName,
         phone: payload.phone,
@@ -1105,7 +1131,7 @@ export const driverRoutes = new Hono<AppEnv>()
         set: {
           applicationFormData,
           email: payload.email.trim().toLowerCase(),
-          equipmentJson: payload.equipmentJson ?? null,
+          equipmentJson: nextEquipmentJson,
           firstName: payload.firstName,
           lastName: payload.lastName,
           phone: payload.phone,
