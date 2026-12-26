@@ -96,7 +96,7 @@ export default function ServicesSection({ region }: ServicesSectionProps) {
                   </div>
                 ) : null}
 
-                <div className="p-6">
+                <div className="p-6 pt-12">
                   <div className="mb-5 flex items-start gap-4">
                     <div className="flex size-12 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 shadow-inner">
                       <Icon className="size-6 text-current" />
@@ -251,7 +251,7 @@ export default function ServicesSection({ region }: ServicesSectionProps) {
               <Link
                 className={cn(
                   buttonVariants({ variant: "outline" }),
-                  "h-12 w-full rounded-full font-bold"
+                  "h-12 w-full rounded-full border-slate-300 bg-white font-bold text-slate-950 hover:bg-slate-100"
                 )}
                 to="/service-areas"
               >
