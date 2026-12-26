@@ -1768,31 +1768,32 @@ const reserveCheckoutSession = (input: {
     }
 
     // Save each home configuration server-side so the paid preorder records
-    // the model, color, and full price the customer chose.
-    await Promise.all(
-      input.preview.lineItems.map(async (lineItem) => {
-        if (lineItem.itemKind !== "home_preorder") {
-          return;
-        }
-        const configuration = homeConfigurationSchema.parse(
-          lineItem.metadata.homeConfiguration
-        );
-        const [quote] = await tx
-          .insert(homeQuotes)
-          .values({
-            addressId: input.address.id,
-            customerId: input.customerId,
-            quotePayloadJson: configuration,
-            status: "ready",
-            totalPriceCents: getHomePriceCents(configuration),
-          })
-          .returning({ id: homeQuotes.id });
-        if (!quote) {
-          throw new Error("Failed to save home configuration");
-        }
-        lineItem.metadata.homeQuoteId = quote.id;
-      })
+    // the model, color, and full price the customer chose. Inserts run one at
+    // a time because a single transaction connection must not run queries
+    // concurrently.
+    const homeLineItems = input.preview.lineItems.filter(
+      (lineItem) => lineItem.itemKind === "home_preorder"
     );
+    for (const lineItem of homeLineItems) {
+      const configuration = homeConfigurationSchema.parse(
+        lineItem.metadata.homeConfiguration
+      );
+      // eslint-disable-next-line no-await-in-loop -- one transaction connection runs one query at a time.
+      const [quote] = await tx
+        .insert(homeQuotes)
+        .values({
+          addressId: input.address.id,
+          customerId: input.customerId,
+          quotePayloadJson: configuration,
+          status: "ready",
+          totalPriceCents: getHomePriceCents(configuration),
+        })
+        .returning({ id: homeQuotes.id });
+      if (!quote) {
+        throw new Error("Failed to save home configuration");
+      }
+      lineItem.metadata.homeQuoteId = quote.id;
+    }
 
     await tx.insert(checkoutItems).values(
       input.preview.lineItems.map((lineItem) => ({
