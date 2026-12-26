@@ -1,4 +1,4 @@
-import { Button } from "@callcastlecare/ui/components/button";
+import { buttonVariants } from "@callcastlecare/ui/components/button";
 import { cn } from "@callcastlecare/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import {
@@ -158,13 +158,15 @@ export default function ServicesSection({ region }: ServicesSectionProps) {
 
                 <div className="border-t border-slate-100 p-6 pt-0">
                   <Link
+                    className={cn(
+                      buttonVariants(),
+                      "h-12 w-full rounded-2xl bg-slate-950 text-sm font-bold text-white shadow-md hover:bg-slate-800"
+                    )}
                     params={{ serviceId: service.id }}
                     to="/services/$serviceId"
                   >
-                    <Button className="h-12 w-full rounded-2xl bg-slate-950 text-sm font-bold text-white shadow-md hover:bg-slate-800">
-                      {service.ctaText}
-                      <ArrowRight className="size-4" />
-                    </Button>
+                    {service.ctaText}
+                    <ArrowRight className="size-4" />
                   </Link>
                 </div>
               </article>
@@ -234,20 +236,26 @@ export default function ServicesSection({ region }: ServicesSectionProps) {
                 </div>
               </div>
             ))}
-            <Link className="mt-2" search={{ step: "schedule" }} to="/book">
-              <Button className="h-12 w-full rounded-full bg-slate-950 font-bold text-white hover:bg-slate-800">
-                {areaCopy.ctaLabel}
-                <ArrowRight className="size-4" />
-              </Button>
+            <Link
+              className={cn(
+                buttonVariants(),
+                "mt-2 h-12 w-full rounded-full bg-slate-950 font-bold text-white hover:bg-slate-800"
+              )}
+              search={{ step: "schedule" }}
+              to="/book"
+            >
+              {areaCopy.ctaLabel}
+              <ArrowRight className="size-4" />
             </Link>
             {areaCopy.secondaryCta ? (
-              <Link to="/service-areas">
-                <Button
-                  className="h-12 w-full rounded-full font-bold"
-                  variant="outline"
-                >
-                  {areaCopy.secondaryCta}
-                </Button>
+              <Link
+                className={cn(
+                  buttonVariants({ variant: "outline" }),
+                  "h-12 w-full rounded-full font-bold"
+                )}
+                to="/service-areas"
+              >
+                {areaCopy.secondaryCta}
               </Link>
             ) : null}
           </div>

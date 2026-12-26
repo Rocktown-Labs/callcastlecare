@@ -3,6 +3,7 @@ import {
   HOUSE_TIER_CENTS,
   LAUNDRY_PLAN_PRICES,
   LAWNCARE_PLAN_PRICES,
+  PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS,
   PRESSURE_WASHING_MEMBER_SEASONAL_CENTS,
   PRESSURE_WASHING_PLAN_PRICES,
   WINDOW_WASHING_SUBSCRIPTION_PRICES,
@@ -82,7 +83,7 @@ const planDetailsByService: Record<ServiceId, PlanDetails> = {
         price: `from ${formatWholeDollars(PRESSURE_WASHING_PLAN_PRICES["full-castle-exterior-small-small"])}`,
       },
     ],
-    note: "Reserve with a $75 deposit today or pay in full. Custom driveway or house jobs are quoted from photos.",
+    note: `Reserve with a ${formatWholeDollars(PRESSURE_WASHING_CUSTOM_DEPOSIT_CENTS)} deposit today or pay in full. Custom driveway or house jobs are quoted from photos.`,
     title: "Pressure washing plans",
   },
   "window-washing": {

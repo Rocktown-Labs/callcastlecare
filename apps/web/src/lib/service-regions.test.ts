@@ -13,7 +13,6 @@ describe("resolveServiceRegion", () => {
 
     expect(region.stateCode).toBe("AR");
     expect(region.status).toBe("live");
-    expect(region.detected).toBe(false);
     expect(region.visitorCity).toBeNull();
     expect(region.cities).toEqual([...stateServiceAreas.AR.cities]);
   });
@@ -24,14 +23,12 @@ describe("resolveServiceRegion", () => {
     expect(region.stateCode).toBe("TX");
     expect(region.stateName).toBe("Texas");
     expect(region.status).toBe("expanding");
-    expect(region.detected).toBe(true);
   });
 
   it("ignores the region header outside the US", () => {
     const region = resolveServiceRegion({ country: "CA", region: "ON" });
 
     expect(region.stateCode).toBe("AR");
-    expect(region.detected).toBe(false);
   });
 
   it("ignores unknown region codes", () => {
@@ -101,7 +98,6 @@ describe("resolveServiceRegion", () => {
 
     expect(region.stateCode).toBe("TX");
     expect(region.stateName).toBe("Texas");
-    expect(region.detected).toBe(true);
     expect(region.visitorCity).toBeNull();
   });
 

@@ -6,7 +6,7 @@ import { z } from "zod";
  * see their own state and cities, with honest copy that keeps booking open.
  */
 
-export const LIVE_STATE_CODES = new Set(["AR"]);
+export const LIVE_STATE_CODES = new Set<StateCode>(["AR"]);
 export const DEFAULT_STATE_CODE = "AR";
 
 interface StateInfo {
@@ -748,8 +748,6 @@ const stateCodesByName = new Map<string, StateCode>(
 export interface ServiceRegion {
   /** Cities to show as chips; the visitor's own city comes first when known. */
   cities: string[];
-  /** True when the state came from geo headers or an override, not the default. */
-  detected: boolean;
   stateCode: StateCode;
   stateName: string;
   status: "live" | "expanding";
@@ -830,7 +828,6 @@ export const resolveServiceRegion = (hints: RegionHints): ServiceRegion => {
 
   return {
     cities,
-    detected: Boolean(overrideCode ?? geoCode),
     stateCode,
     stateName: state.name,
     status: LIVE_STATE_CODES.has(stateCode) ? "live" : "expanding",
@@ -856,28 +853,36 @@ export interface ServiceAreaCopy {
  * leads everywhere. Out-of-state visitors see their own state and a bookable
  * next step instead of a coming-soon wall, with subscription plans kept open.
  */
+const SERVICES_LINE =
+  "lawn care, same-day wash and fold laundry pickup, window washing, and pressure washing";
+const INTRO_STEM = "Transparent pricing, guided estimates, and instant booking";
+
 export const getServiceAreaCopy = (region: ServiceRegion): ServiceAreaCopy => {
   const { stateName, status } = region;
+  const addressStep =
+    status === "live"
+      ? `Enter your ${stateName} address and reserve a 2-hour appointment window.`
+      : `Enter your ${stateName} address to see which plans and subscription options can be booked there today.`;
 
   if (status === "live") {
     return {
-      addressStep: `Enter your ${stateName} address and reserve a 2-hour appointment window.`,
+      addressStep,
       ctaLabel: "Check your address",
       eyebrow: `${stateName} service areas`,
       heading: `Fast home services across ${stateName}`,
-      intro: `CastleCare helps ${stateName} households book lawn care, same-day wash and fold laundry pickup, window washing, and pressure washing with clear pricing, guided checkout, and 2-hour appointment windows. Exact coverage is confirmed during booking as provider availability opens city by city.`,
+      intro: `CastleCare helps ${stateName} households book ${SERVICES_LINE} with clear pricing, guided checkout, and 2-hour appointment windows. Exact coverage is confirmed during booking as provider availability opens city by city.`,
       secondaryCta: null,
-      sectionIntro: `Transparent pricing, guided estimates, and instant booking for homes across ${stateName}.`,
+      sectionIntro: `${INTRO_STEM} for homes across ${stateName}.`,
     };
   }
 
   return {
-    addressStep: `Enter your ${stateName} address to see which plans and subscription options can be booked there today.`,
+    addressStep,
     ctaLabel: "Check your address",
     eyebrow: `Arkansas launch market · ${stateName}`,
     heading: `Book home services for ${stateName} households`,
-    intro: `CastleCare is live across Arkansas and expanding to ${stateName} as local pros join. ${stateName} addresses can book online today — choose lawn care, same-day wash and fold laundry pickup, window washing, or pressure washing, then see the plans, bundles, and member pricing available for your address.`,
+    intro: `CastleCare is live across Arkansas and expanding to ${stateName} as local pros join. ${stateName} addresses can book online today — choose ${SERVICES_LINE}, then see the plans, bundles, and member pricing available for your address.`,
     secondaryCta: "Request your city",
-    sectionIntro: `Transparent pricing, guided estimates, and instant booking. CastleCare is live across Arkansas and welcoming ${stateName} bookings online while coverage expands.`,
+    sectionIntro: `${INTRO_STEM}. CastleCare is live across Arkansas and welcoming ${stateName} bookings online while coverage expands.`,
   };
 };

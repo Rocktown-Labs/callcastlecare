@@ -11,9 +11,9 @@ import { defaultServiceRegion } from "@/lib/service-regions";
 import type { ServiceRegion } from "@/lib/service-regions";
 
 const siteUrl = "https://callcastlecare.com";
+const launchStateName = defaultServiceRegion.stateName;
 const homeTitle = "CastleCare | Fast & Affordable Home Services, On Demand";
-const homeDescription =
-  "Book fast, affordable lawn care, same-day wash and fold laundry pickup, window washing, and pressure washing with CastleCare across Arkansas.";
+const homeDescription = `Book fast, affordable lawn care, same-day wash and fold laundry pickup, window washing, and pressure washing with CastleCare across ${launchStateName}.`;
 const homeImage = `${siteUrl}/callcastlecare/media/home-og.png`;
 
 const getHomeSeo = (region?: ServiceRegion) => {
@@ -24,7 +24,7 @@ const getHomeSeo = (region?: ServiceRegion) => {
     : `CastleCare | Home Services for ${activeRegion.stateName} Households`;
   const description = isLive
     ? homeDescription
-    : `Book fast, affordable lawn care, same-day wash and fold laundry pickup, window washing, and pressure washing with CastleCare. Live in Arkansas and taking ${activeRegion.stateName} bookings online.`;
+    : `Book fast, affordable lawn care, same-day wash and fold laundry pickup, window washing, and pressure washing with CastleCare. Live in ${launchStateName} and taking ${activeRegion.stateName} bookings online.`;
 
   return { activeRegion, description, isLive, title };
 };
@@ -48,24 +48,27 @@ const HomeComponent = () => {
 export const Route = createFileRoute("/")({
   validateSearch: homeSearchSchema,
   loaderDeps: ({ search }) => ({ state: search.state }),
-  loader: async ({ deps }) =>
-    await getVisitorRegion({ data: { state: deps.state } }),
+  loader: async ({ deps }) => {
+    try {
+      return await getVisitorRegion({ data: { state: deps.state } });
+    } catch {
+      return defaultServiceRegion;
+    }
+  },
   component: HomeComponent,
   head: ({ loaderData }) => {
-    const { activeRegion, description, isLive, title } = getHomeSeo(
-      loaderData as ServiceRegion | undefined
-    );
-    // Arkansas is the launch market and leads the organization schema. Other
-    // states visitors can book from are listed after it so the structured data
-    // agrees with the region-aware page copy.
+    const { activeRegion, description, isLive, title } = getHomeSeo(loaderData);
+    // The launch market leads the organization schema. Other states visitors
+    // can book from are listed after it so the structured data agrees with the
+    // region-aware page copy.
     const areaServedNames = isLive
-      ? ["Arkansas"]
-      : ["Arkansas", activeRegion.stateName];
+      ? [launchStateName]
+      : [launchStateName, activeRegion.stateName];
     const organizationAreaServed = areaServedNames.map((name) => ({
       "@type": "AdministrativeArea",
       name,
     }));
-    const offerAreaServed = isLive ? "Arkansas" : areaServedNames;
+    const offerAreaServed = isLive ? launchStateName : areaServedNames;
 
     return {
       links: [{ href: siteUrl, rel: "canonical" }],

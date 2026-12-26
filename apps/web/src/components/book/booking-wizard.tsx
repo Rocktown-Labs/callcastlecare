@@ -1920,7 +1920,7 @@ const getBestValueComboId = (
       bestPrice = price;
     }
   }
-  return combos.length > 1 ? bestId : null;
+  return combos.length > 1 && bestVisits > 0 ? bestId : null;
 };
 
 const formatServiceList = (serviceIds: readonly ServiceId[]) =>
@@ -4418,7 +4418,7 @@ const BookingWizard = (props: BookingWizardProps) => {
 
                 return (
                   <button
-                    aria-label={`${combo.name} plan - ${formatCents(comboPriceCents)} per month`}
+                    aria-label={`${combo.name} plan${isBestValue ? " (best value)" : ""} - ${formatCents(comboPriceCents)} per month`}
                     aria-pressed={isSelected}
                     className={cn(
                       "relative flex touch-manipulation flex-col rounded-3xl border-2 bg-white p-5 text-left transition-[border-color,box-shadow,transform] duration-150 select-none active:scale-[0.99] sm:p-6",

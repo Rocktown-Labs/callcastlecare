@@ -1,6 +1,7 @@
 import {
   Popover,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
 } from "@callcastlecare/ui/components/popover";
 import { Info } from "lucide-react";
@@ -23,7 +24,7 @@ export const PlanInfoTip = ({ label, serviceId }: PlanInfoTipProps) => {
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={`${details.title}: see prices`}
+        aria-label={`${label} - ${details.title} prices`}
         className="mt-1 inline-flex min-h-8 touch-manipulation items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-slate-600 transition-colors select-none hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-500 active:bg-slate-200"
         delay={120}
         openOnHover
@@ -36,7 +37,9 @@ export const PlanInfoTip = ({ label, serviceId }: PlanInfoTipProps) => {
         side="top"
         sideOffset={8}
       >
-        <p className="text-sm font-bold">{details.title}</p>
+        <PopoverTitle className="text-sm font-bold">
+          {details.title}
+        </PopoverTitle>
         <dl className="grid gap-1.5">
           {details.lines.map((line) => (
             <div
