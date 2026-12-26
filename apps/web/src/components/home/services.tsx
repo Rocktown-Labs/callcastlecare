@@ -9,9 +9,9 @@ import {
   MapPin,
   Route,
   ShieldCheck,
-  Sparkles,
 } from "lucide-react";
 
+import { PlanInfoTip } from "@/components/home/plan-info-tip";
 import { serviceCatalog } from "@/lib/service-catalog";
 
 const arkansasCities = [
@@ -143,10 +143,10 @@ export default function ServicesSection() {
                       /{service.priceUnit}
                     </span>
                   </div>
-                  <p className="mt-1 flex items-center justify-center gap-1 text-center text-xs font-semibold text-emerald-600">
-                    <Sparkles className="size-3" />
-                    {service.subscriptionInfo}
-                  </p>
+                  <PlanInfoTip
+                    label={service.subscriptionInfo}
+                    serviceId={service.id}
+                  />
                 </div>
 
                 <ul className="grow space-y-2.5 p-6 text-sm">
