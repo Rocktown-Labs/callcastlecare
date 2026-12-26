@@ -250,7 +250,7 @@ export default function ServicesSection({ region }: ServicesSectionProps) {
             {areaCopy.secondaryCta ? (
               <Link
                 className={cn(
-                  buttonVariants({ variant: "outline" }),
+                  buttonVariants(),
                   "h-12 w-full rounded-full border-slate-300 bg-white font-bold text-slate-950 hover:bg-slate-100"
                 )}
                 to="/service-areas"
