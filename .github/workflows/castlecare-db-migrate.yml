@@ -1,0 +1,85 @@
+name: CastleCare production database migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_database:
+        description: Exact PostgreSQL database name to verify before applying migrations
+        required: true
+        type: string
+      confirmation:
+        description: Type APPLY to run pending production migrations
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: castlecare-production-database-migrations
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - name: Confirm production migration
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+        run: |
+          if [ "$CONFIRMATION" != "APPLY" ]; then
+            echo "::error::Type APPLY to confirm the production migration."
+            exit 1
+          fi
+
+      - name: Check out master
+        uses: actions/checkout@v6
+        with:
+          ref: master
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check migration credential
+        env:
+          DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::CASTLECARE_MIGRATION_DATABASE_URL is unavailable. Add it to the production environment or repository secrets."
+            exit 1
+          fi
+
+      - name: Verify database target
+        working-directory: packages/db
+        env:
+          DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
+          EXPECTED_DATABASE: ${{ inputs.expected_database }}
+        run: |
+          bun -e 'import postgres from "postgres";
+          const sql = postgres(process.env.DATABASE_URL ?? "", { max: 1, prepare: false });
+          try {
+            const rows = await sql.unsafe("SELECT current_database() AS database_name");
+            const actual = rows[0]?.database_name;
+            if (actual !== process.env.EXPECTED_DATABASE) {
+              console.error("Database mismatch: expected " + process.env.EXPECTED_DATABASE + ", connected to " + actual + ".");
+              process.exitCode = 1;
+            } else {
+              console.log("Verified PostgreSQL database " + actual + ".");
+            }
+          } finally {
+            await sql.end();
+          }'
+
+      - name: Apply pending Drizzle migrations
+        working-directory: packages/db
+        env:
+          DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
+        run: bun run db:migrate
