@@ -402,15 +402,11 @@ export const finalizeCheckoutPayment = async (input: {
     paymentOption = "deposit_cash";
   }
   const sessionTotalCents = existingSession.totalCents;
-  const sessionDepositCents = getCheckoutDepositCents(sessionTotalCents);
-  const depositPaidCents =
-    paymentOption === "pay_full"
-      ? sessionTotalCents
-      : Math.min(sessionDepositCents, sessionTotalCents);
-  const remainingBalanceCents =
-    paymentOption === "pay_full"
-      ? 0
-      : Math.max(0, sessionTotalCents - sessionDepositCents);
+  // Computed inside the transaction once any home preorder lines are excluded
+  // from the service-order totals.
+  let serviceSessionTotalCents = 0;
+  let depositPaidCents = 0;
+  let remainingBalanceCents = 0;
   const quoteTrackingId =
     typeof sessionMetadata.quoteTrackingId === "string" &&
     sessionMetadata.quoteTrackingId.trim().length > 0
@@ -500,11 +496,51 @@ export const finalizeCheckoutPayment = async (input: {
       const newlyCreatedOrderIds: number[] = [];
       let paidHomePreorder = false;
       let totalOrderComponents = 0;
+      let serviceItemsTotalCents = 0;
+      let excludedPreorderTotalCents = 0;
+      let standaloneTipTotalCents = 0;
       for (const item of items) {
         const metadata = (item.metadataJson ?? {}) as Record<string, unknown>;
-        totalOrderComponents += getServiceOrderTypes(metadata).length;
+        const serviceOrderTypes = getServiceOrderTypes(metadata);
+        if (serviceOrderTypes.length > 0) {
+          totalOrderComponents += serviceOrderTypes.length;
+          serviceItemsTotalCents += item.totalPriceCents;
+        } else if (item.itemKind === "home_preorder") {
+          // Home preorders are tracked on home_preorders and paid separately,
+          // so they must not inflate service order totals.
+          excludedPreorderTotalCents += item.totalPriceCents;
+        } else if (metadata.serviceType === "tip") {
+          standaloneTipTotalCents += item.tipAmountCents;
+        }
       }
       totalOrderComponents = Math.max(1, totalOrderComponents);
+      serviceSessionTotalCents = Math.max(
+        0,
+        sessionTotalCents - excludedPreorderTotalCents
+      );
+      const serviceDepositCents = getCheckoutDepositCents(
+        serviceSessionTotalCents
+      );
+      depositPaidCents =
+        paymentOption === "pay_full"
+          ? serviceSessionTotalCents
+          : Math.min(serviceDepositCents, serviceSessionTotalCents);
+      remainingBalanceCents =
+        paymentOption === "pay_full"
+          ? 0
+          : Math.max(0, serviceSessionTotalCents - serviceDepositCents);
+      // Fees, travel, and standalone tip lines are not service items, but
+      // they are part of what the customer pays. Spread that remainder
+      // across the service orders so each order's total reconciles with
+      // paid + remaining balance.
+      const nonServiceTotalCents = Math.max(
+        0,
+        sessionTotalCents - serviceItemsTotalCents - excludedPreorderTotalCents
+      );
+      const allocatedStandaloneTipCents = Math.min(
+        standaloneTipTotalCents,
+        nonServiceTotalCents
+      );
       let globalComponentIndex = 0;
 
       if (!hasOrdersForSession) {
@@ -525,16 +561,33 @@ export const finalizeCheckoutPayment = async (input: {
             component,
           ] of serviceOrderTypes.entries()) {
             const componentCount = serviceOrderTypes.length;
+            const componentGlobalIndex = globalComponentIndex;
             const componentOrderRemainingCents = allocateCents(
               remainingBalanceCents,
-              globalComponentIndex,
+              componentGlobalIndex,
               totalOrderComponents
             );
             const componentDepositPaidCents = allocateCents(
               depositPaidCents,
-              globalComponentIndex,
+              componentGlobalIndex,
               totalOrderComponents
             );
+            const componentNonServiceCents = allocateCents(
+              nonServiceTotalCents,
+              componentGlobalIndex,
+              totalOrderComponents
+            );
+            const componentStandaloneTipCents = allocateCents(
+              allocatedStandaloneTipCents,
+              componentGlobalIndex,
+              totalOrderComponents
+            );
+            const componentTotalPriceCents =
+              allocateCents(
+                item.totalPriceCents,
+                componentIndex,
+                componentCount
+              ) + componentNonServiceCents;
             globalComponentIndex += 1;
             const occurrence =
               occurrenceByService.get(component.serviceType) ?? 0;
@@ -703,16 +756,13 @@ export const finalizeCheckoutPayment = async (input: {
                   serviceSubscription?.currentPeriodStart ?? null,
                 subscriptionUnitIndex: componentIndex,
                 timingType: item.timingType ?? "asap",
-                tipAmountCents: allocateCents(
-                  item.tipAmountCents,
-                  componentIndex,
-                  componentCount
-                ),
-                totalPriceCents: allocateCents(
-                  item.totalPriceCents,
-                  componentIndex,
-                  componentCount
-                ),
+                tipAmountCents:
+                  allocateCents(
+                    item.tipAmountCents,
+                    componentIndex,
+                    componentCount
+                  ) + componentStandaloneTipCents,
+                totalPriceCents: componentTotalPriceCents,
               })
               .returning({
                 id: orders.id,
@@ -728,11 +778,7 @@ export const finalizeCheckoutPayment = async (input: {
             newlyCreatedOrderIds.push(createdOrder.id);
 
             await tx.insert(orderItems).values({
-              amountCents: allocateCents(
-                item.totalPriceCents,
-                componentIndex,
-                componentCount
-              ),
+              amountCents: componentTotalPriceCents,
               key: `${createdOrder.serviceType}-${componentIndex + 1}`,
               label: SERVICE_LABELS[createdOrder.serviceType],
               orderId: createdOrder.id,
@@ -849,7 +895,7 @@ export const finalizeCheckoutPayment = async (input: {
         }))
       : "Address on file";
 
-    const totalCents = existingSession.totalCents;
+    const totalCents = serviceSessionTotalCents;
     const depositCents = depositPaidCents;
     const isPaidInFull =
       paymentOption === "pay_full" || remainingBalanceCents === 0;
