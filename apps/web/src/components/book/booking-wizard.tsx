@@ -3534,7 +3534,10 @@ const BookingWizard = (props: BookingWizardProps) => {
               })}
             </div>
             {errors.services ? (
-              <BookingErrorText className="text-sm text-rose-600" message={errors.services} />
+              <BookingErrorText
+                className="text-sm text-rose-600"
+                message={errors.services}
+              />
             ) : null}
 
             <div className="grid gap-4">
@@ -3629,7 +3632,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                   value={draft.address}
                 />
                 {errors.address ? (
-                  <BookingErrorText className="text-sm text-rose-600" message={errors.address} />
+                  <BookingErrorText
+                    className="text-sm text-rose-600"
+                    message={errors.address}
+                  />
                 ) : null}
               </div>
 
@@ -3782,7 +3788,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                   ))}
                 </div>
                 {errors.grassHeight ? (
-                  <BookingErrorText className="mt-1 text-sm text-rose-600 font-medium" message={errors.grassHeight} />
+                  <BookingErrorText
+                    className="mt-1 text-sm text-rose-600 font-medium"
+                    message={errors.grassHeight}
+                  />
                 ) : null}
                 <div className="mt-4 grid gap-3">
                   <p className="text-sm font-semibold text-slate-950">
@@ -3823,7 +3832,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                     ))}
                   </div>
                   {errors.hasPets ? (
-                    <BookingErrorText className="text-sm font-medium text-rose-600" message={errors.hasPets} />
+                    <BookingErrorText
+                      className="text-sm font-medium text-rose-600"
+                      message={errors.hasPets}
+                    />
                   ) : null}
                   <label className="grid gap-2 text-sm text-slate-700">
                     <span className="font-semibold text-slate-950">
@@ -3911,7 +3923,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                   ))}
                 </div>
                 {errors.bedding ? (
-                  <BookingErrorText className="text-sm text-rose-300" message={errors.bedding} />
+                  <BookingErrorText
+                    className="text-sm text-rose-300"
+                    message={errors.bedding}
+                  />
                 ) : null}
                 <div className="mt-4 grid gap-3">
                   <p className="text-sm font-semibold text-slate-950">
@@ -3965,7 +3980,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                       ))}
                   </div>
                   {errors.pickupMode ? (
-                    <BookingErrorText className="text-sm text-rose-600" message={errors.pickupMode} />
+                    <BookingErrorText
+                      className="text-sm text-rose-600"
+                      message={errors.pickupMode}
+                    />
                   ) : null}
                 </div>
                 <div className="mt-4">
@@ -4052,7 +4070,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                       ))}
                     </div>
                     {errors.cleaningScope ? (
-                      <BookingErrorText className="mt-2 text-sm text-rose-300" message={errors.cleaningScope} />
+                      <BookingErrorText
+                        className="mt-2 text-sm text-rose-300"
+                        message={errors.cleaningScope}
+                      />
                     ) : null}
                   </div>
 
@@ -4086,7 +4107,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                         ))}
                       </div>
                       {errors.stories ? (
-                        <BookingErrorText className="mt-2 text-sm text-rose-300" message={errors.stories} />
+                        <BookingErrorText
+                          className="mt-2 text-sm text-rose-300"
+                          message={errors.stories}
+                        />
                       ) : null}
                     </div>
 
@@ -4772,7 +4796,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                     </p>
                   ) : null}
                   {errors.tipPercent ? (
-                    <BookingErrorText className="mt-2 text-sm text-rose-600" message={errors.tipPercent} />
+                    <BookingErrorText
+                      className="mt-2 text-sm text-rose-600"
+                      message={errors.tipPercent}
+                    />
                   ) : null}
                 </div>
 
@@ -4807,7 +4834,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                     ))}
                   </div>
                   {errors.paymentOption ? (
-                    <BookingErrorText className="mt-3 text-sm text-rose-300" message={errors.paymentOption} />
+                    <BookingErrorText
+                      className="mt-3 text-sm text-rose-300"
+                      message={errors.paymentOption}
+                    />
                   ) : null}
                   {pressureWashingConfirmationErrors.length > 0 ? (
                     <div
@@ -4839,7 +4869,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                     </div>
                   ) : null}
                   {checkoutError ? (
-                    <BookingErrorText className="mt-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700" message={checkoutError} />
+                    <BookingErrorText
+                      className="mt-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700"
+                      message={checkoutError}
+                    />
                   ) : null}
                 </div>
                 <Button

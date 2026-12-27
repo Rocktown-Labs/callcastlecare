@@ -453,7 +453,8 @@ describe("finalizeCheckoutPayment", () => {
       totalPriceCents: 32_000,
     });
     expect(
-      Number(inserted?.depositPaidCents) + Number(inserted?.remainingBalanceCents)
+      Number(inserted?.depositPaidCents) +
+        Number(inserted?.remainingBalanceCents)
     ).toBe(inserted?.totalPriceCents);
     expect(mocks.orderItemInsertValues.at(-1)).toMatchObject({
       amountCents: 32_000,

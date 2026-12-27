@@ -582,8 +582,11 @@ export const finalizeCheckoutPayment = async (input: {
               totalOrderComponents
             );
             const componentTotalPriceCents =
-              allocateCents(item.totalPriceCents, componentIndex, componentCount) +
-              componentNonServiceCents;
+              allocateCents(
+                item.totalPriceCents,
+                componentIndex,
+                componentCount
+              ) + componentNonServiceCents;
             globalComponentIndex += 1;
             const occurrence =
               occurrenceByService.get(component.serviceType) ?? 0;
