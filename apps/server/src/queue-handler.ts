@@ -4,6 +4,7 @@ import { withRequestDatabase } from "@callcastlecare/db";
 import { setRuntimeEnvSource } from "@callcastlecare/env/server";
 import type { ExportedHandlerQueueHandler } from "@cloudflare/workers-types";
 
+import { resolveDatabaseUrl } from "./lib/database-url";
 import { logger } from "./lib/logger";
 import { configureQueue } from "./lib/queue";
 import type { QueueMessageEnvelope } from "./lib/queue";
@@ -41,21 +42,21 @@ export const handleQueueBatch: ExportedHandlerQueueHandler<
   AppEnv["Bindings"],
   QueueMessageEnvelope<unknown>
 > = async (batch, env) => {
-  const record = env as unknown as Record<string, string | undefined>;
-  const databaseUrl = record.DATABASE_URL;
+  const record = env as unknown as Record<string, unknown>;
+  const databaseUrl = resolveDatabaseUrl(record);
 
   if (!databaseUrl) {
-    logger.error("DATABASE_URL is not configured in the runtime environment");
+    logger.error(
+      "database binding is not configured in the runtime environment"
+    );
     batch.retryAll();
     return;
   }
 
   try {
     await withRequestDatabase(databaseUrl, async (database) => {
-      configureQueue(
-        (record as Record<string, unknown>).QUEUE as Queue | undefined
-      );
-      setRuntimeEnvSource(record);
+      configureQueue(record.QUEUE as Queue | undefined);
+      setRuntimeEnvSource(record as Record<string, string | undefined>);
 
       await withRequestAuth(
         record as unknown as AuthConfig,

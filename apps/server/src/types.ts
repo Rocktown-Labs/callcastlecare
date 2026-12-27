@@ -26,6 +26,7 @@ export interface AppEnv {
     BETTER_AUTH_URL?: string;
     CORS_ORIGIN?: string;
     DATABASE_URL?: string;
+    HYPERDRIVE?: Hyperdrive;
     LOG_LEVEL?: string;
     MEDIA_BUCKET?: R2Bucket;
     NODE_ENV?: string;

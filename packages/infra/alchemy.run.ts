@@ -1,5 +1,5 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
-import * as Cloudflare from "alchemy/Cloudflare";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 
@@ -38,13 +38,15 @@ export const server = Cloudflare.Worker("castlecare-server", {
     CORS_ORIGIN: Config.String("CORS_ORIGIN").pipe(
       Config.withDefault(WEB_ORIGIN)
     ),
-    DATABASE_URL: Config.Redacted("DATABASE_URL"),
     GOOGLE_CLIENT_ID: Config.String("GOOGLE_CLIENT_ID").pipe(
       Config.withDefault("")
     ),
     GOOGLE_CLIENT_SECRET: Config.String("GOOGLE_CLIENT_SECRET").pipe(
       Config.withDefault("")
     ),
+    HYPERDRIVE: Cloudflare.Hyperdrive.lookup("HYPERDRIVE", {
+      hyperdriveId: "275c0871253a40849cb5bca626bfcc67",
+    }),
     LOG_LEVEL: Config.String("LOG_LEVEL").pipe(Config.withDefault("info")),
     MEDIA_BUCKET: mediaBucket,
     NODE_ENV: Config.String("NODE_ENV").pipe(Config.withDefault("production")),

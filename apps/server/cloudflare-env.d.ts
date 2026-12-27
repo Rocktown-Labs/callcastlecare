@@ -2,6 +2,7 @@ export interface CloudflareEnv {
   BETTER_AUTH_SECRET?: string;
   BETTER_AUTH_URL?: string;
   CORS_ORIGIN?: string;
+  HYPERDRIVE?: Hyperdrive;
   DATABASE_URL?: string;
   LOG_LEVEL?: string;
   MEDIA_BUCKET?: unknown;
