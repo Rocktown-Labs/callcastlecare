@@ -9,20 +9,21 @@
   },
   "scripts": {
     "check-types": "tsc --noEmit",
-    "deploy": "alchemy deploy",
-    "destroy": "alchemy destroy",
-    "dev": "alchemy dev",
-    "plan": "alchemy plan"
+    "deploy": "node ./node_modules/alchemy/bin/cli.js deploy",
+    "destroy": "node ./node_modules/alchemy/bin/cli.js destroy",
+    "dev": "node ./node_modules/alchemy/bin/cli.js dev",
+    "plan": "node ./node_modules/alchemy/bin/cli.js plan"
   },
   "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.84",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@callcastlecare/config": "workspace:*",
-    "@effect/platform-bun": "4.0.0-rc.115",
-    "@effect/platform-node": "4.0.0-rc.115",
-    "alchemy": "2.0.0-beta.79",
-    "effect": "4.0.0-rc.115",
+    "@effect/platform-bun": "4.0.5",
+    "@effect/platform-node": "4.0.5",
+    "alchemy": "2.0.0-beta.84",
+    "effect": "4.0.5",
     "typescript": "^6"
   }
 }

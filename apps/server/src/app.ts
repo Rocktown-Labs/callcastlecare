@@ -12,6 +12,10 @@ import notFound from "stoker/middlewares/not-found";
 import onError from "stoker/middlewares/on-error";
 
 import { toPublicSession, toPublicUser } from "./lib/auth";
+import {
+  hasDatabaseRuntimeBinding,
+  resolveDatabaseUrl,
+} from "./lib/database-url";
 import { requestLogger, logger } from "./lib/logger";
 import { getRuntimeEnv, isOriginAllowed, originGuard } from "./lib/origin";
 import { configureQueue } from "./lib/queue";
@@ -109,15 +113,20 @@ app.use("/*", originGuard());
 app.use("/*", async (c, next) => {
   const incomingEnv = c.env as Record<string, unknown> | undefined;
   const isWorkerRuntime = Boolean(
-    incomingEnv && typeof incomingEnv.DATABASE_URL === "string"
+    incomingEnv && hasDatabaseRuntimeBinding(incomingEnv)
   );
   const runtimeEnv = isWorkerRuntime
     ? (incomingEnv as Record<string, string | undefined>)
     : process.env;
-  const databaseUrl = runtimeEnv.DATABASE_URL;
+  const databaseUrl =
+    isWorkerRuntime && incomingEnv
+      ? resolveDatabaseUrl(incomingEnv)
+      : runtimeEnv.DATABASE_URL;
 
   if (!databaseUrl) {
-    logger.error("DATABASE_URL is not configured in the runtime environment");
+    logger.error(
+      "database binding is not configured in the runtime environment"
+    );
     return c.json({ error: "database_not_configured" }, 500);
   }
 
