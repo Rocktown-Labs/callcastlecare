@@ -1,3 +1,4 @@
+/* @jsxRuntime automatic */
 /* @jsxImportSource react */
 import {
   Body,
@@ -15,15 +16,9 @@ import {
   Text,
   pixelBasedPreset,
 } from "@react-email/components";
-import React from "react";
 import type { ReactNode } from "react";
 
 import { emailTheme } from "../theme";
-
-// Classic JSX (tsx) needs the React binding; this keeps it used when
-// the automatic runtime type-checks this source in other packages.
-const ReactRuntime = React;
-export { ReactRuntime };
 
 const getAssetUrl = (input: {
   previewPathname: string;

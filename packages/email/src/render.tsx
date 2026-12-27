@@ -1,6 +1,6 @@
+/* @jsxRuntime automatic */
 /* @jsxImportSource react */
 import { render } from "@react-email/render";
-import React from "react";
 import type { ReactElement } from "react";
 
 import { ActionEmail } from "./templates/action-email";
@@ -31,11 +31,6 @@ import { TipRequestEmail } from "./templates/tip-request";
 import type { TipRequestEmailProps } from "./templates/tip-request";
 import { WelcomeEmail } from "./templates/welcome";
 import type { WelcomeEmailProps } from "./templates/welcome";
-
-// Classic JSX (tsx) needs the React binding; this keeps it used when
-// the automatic runtime type-checks this source in other packages.
-const ReactRuntime = React;
-export { ReactRuntime };
 
 interface RenderedEmail {
   html: string;

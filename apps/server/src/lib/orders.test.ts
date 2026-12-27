@@ -387,6 +387,79 @@ describe("finalizeCheckoutPayment", () => {
     });
   });
 
+  it("excludes home preorder lines from service order totals and deposit split", async () => {
+    mocks.dbQueryCheckoutSession.mockResolvedValue({
+      ...checkoutSession,
+      metadataJson: { paymentOption: "deposit_invoice" },
+      totalCents: 51_900,
+    });
+    mocks.txQueryCheckoutItems.mockResolvedValue([
+      {
+        basePriceCents: 30_000,
+        itemKind: "lawncare",
+        metadataJson: { serviceType: "lawncare" },
+        scheduledEndAt: new Date("2026-09-01T16:00:00.000Z"),
+        scheduledStartAt: new Date("2026-09-01T14:00:00.000Z"),
+        timingType: "scheduled",
+        tipAmountCents: 0,
+        totalPriceCents: 30_000,
+      },
+      {
+        basePriceCents: 19_900,
+        itemKind: "home_preorder",
+        metadataJson: { serviceType: "home_preorder" },
+        scheduledEndAt: null,
+        scheduledStartAt: null,
+        timingType: "asap",
+        tipAmountCents: 0,
+        totalPriceCents: 19_900,
+      },
+      {
+        basePriceCents: 500,
+        itemKind: "lawncare",
+        metadataJson: { serviceType: "fee" },
+        scheduledEndAt: null,
+        scheduledStartAt: null,
+        timingType: "asap",
+        tipAmountCents: 0,
+        totalPriceCents: 500,
+      },
+      {
+        basePriceCents: 0,
+        itemKind: "lawncare",
+        metadataJson: { serviceType: "tip" },
+        scheduledEndAt: null,
+        scheduledStartAt: null,
+        timingType: "asap",
+        tipAmountCents: 1500,
+        totalPriceCents: 1500,
+      },
+    ]);
+    mocks.orderInsertReturning.mockReturnValue([
+      { id: 12, serviceType: "lawncare" },
+    ]);
+
+    const result = await finalizeCheckoutPayment({
+      checkoutSessionId: checkoutSession.id,
+      stripePaymentIntentId: "pi_preorder",
+    });
+
+    expect(result.createdOrderIds).toEqual([12]);
+    const inserted = mocks.orderInsertValues.at(-1);
+    expect(inserted).toMatchObject({
+      depositPaidCents: 7500,
+      remainingBalanceCents: 24_500,
+      tipAmountCents: 1500,
+      totalPriceCents: 32_000,
+    });
+    expect(
+      Number(inserted?.depositPaidCents) + Number(inserted?.remainingBalanceCents)
+    ).toBe(inserted?.totalPriceCents);
+    expect(mocks.orderItemInsertValues.at(-1)).toMatchObject({
+      amountCents: 32_000,
+    });
+  });
+
   it("re-publishes the welcome event on retry when orders already exist", async () => {
     mocks.txOrdersFindMany.mockResolvedValue([{ id: 7 }]);
 

@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AERIAL_ATTRIBUTION,
   AERIAL_DEFAULT_ZOOM,
-  AERIAL_MAX_NATIVE_ZOOM,
   AERIAL_MAX_ZOOM,
   AERIAL_MIN_ZOOM,
   AERIAL_TILE_SIZE,
@@ -137,8 +136,6 @@ const AerialDrawMapClient = ({
     return () => observer.disconnect();
   }, []);
 
-  const tileZoom = Math.min(zoom, AERIAL_MAX_NATIVE_ZOOM);
-  const displayTileSize = AERIAL_TILE_SIZE * 2 ** (zoom - tileZoom);
   const centerWorld = latLngToWorldPixel(viewCenter, zoom);
   const origin = {
     x: centerWorld.x - width / 2,
@@ -146,11 +143,11 @@ const AerialDrawMapClient = ({
   };
 
   const tiles = useMemo(() => {
-    const tileCount = 2 ** tileZoom;
-    const startX = Math.floor(origin.x / displayTileSize);
-    const endX = Math.floor((origin.x + width) / displayTileSize);
-    const startY = Math.floor(origin.y / displayTileSize);
-    const endY = Math.floor((origin.y + MAP_HEIGHT) / displayTileSize);
+    const tileCount = 2 ** zoom;
+    const startX = Math.floor(origin.x / AERIAL_TILE_SIZE);
+    const endX = Math.floor((origin.x + width) / AERIAL_TILE_SIZE);
+    const startY = Math.floor(origin.y / AERIAL_TILE_SIZE);
+    const endY = Math.floor((origin.y + MAP_HEIGHT) / AERIAL_TILE_SIZE);
     const result: { key: string; left: number; top: number; url: string }[] =
       [];
     for (let tileX = startX; tileX <= endX; tileX += 1) {
@@ -158,16 +155,16 @@ const AerialDrawMapClient = ({
         if (tileY >= 0 && tileY < tileCount) {
           const wrappedX = ((tileX % tileCount) + tileCount) % tileCount;
           result.push({
-            key: `${tileZoom}-${wrappedX}-${tileY}`,
-            left: tileX * displayTileSize - origin.x,
-            top: tileY * displayTileSize - origin.y,
-            url: getAerialTileUrl(tileZoom, wrappedX, tileY),
+            key: `${zoom}-${wrappedX}-${tileY}`,
+            left: tileX * AERIAL_TILE_SIZE - origin.x,
+            top: tileY * AERIAL_TILE_SIZE - origin.y,
+            url: getAerialTileUrl(zoom, wrappedX, tileY),
           });
         }
       }
     }
     return result;
-  }, [displayTileSize, origin.x, origin.y, tileZoom, width]);
+  }, [origin.x, origin.y, width, zoom]);
 
   const updateTileStatus = (key: string, status: "error" | "loaded") => {
     setTileStatus((current) => {
@@ -334,10 +331,10 @@ const AerialDrawMapClient = ({
             onLoad={() => updateTileStatus(tile.key, "loaded")}
             src={tile.url}
             style={{
-              height: displayTileSize,
+              height: AERIAL_TILE_SIZE,
               left: tile.left,
               top: tile.top,
-              width: displayTileSize,
+              width: AERIAL_TILE_SIZE,
             }}
           />
         ))}

@@ -19,13 +19,11 @@ export const AERIAL_TILE_URL_TEMPLATE =
 export const AERIAL_ATTRIBUTION =
   "Imagery: Arkansas GIS Office (ADOP 2023 9-inch)";
 
-/** Deepest zoom the tile source serves natively. Deeper zooms upscale these tiles. */
-export const AERIAL_MAX_NATIVE_ZOOM = 19;
+// Stop at the deepest native tile zoom (19). Past this the map only upscales
+// and blurs the 2023 imagery, so the default view also opens at full sharpness.
+export const AERIAL_MAX_ZOOM = 19;
 export const AERIAL_MIN_ZOOM = 17;
-// Stop at the deepest native tile zoom. Past this the map only upscales and
-// blurs the 2023 imagery, so the default view also opens at full sharpness.
-export const AERIAL_MAX_ZOOM = AERIAL_MAX_NATIVE_ZOOM;
-export const AERIAL_DEFAULT_ZOOM = AERIAL_MAX_NATIVE_ZOOM;
+export const AERIAL_DEFAULT_ZOOM = AERIAL_MAX_ZOOM;
 export const AERIAL_TILE_SIZE = 256;
 
 /** Rough Arkansas bounds. Outside them the imagery is blank, so we show the no-draw buttons. */

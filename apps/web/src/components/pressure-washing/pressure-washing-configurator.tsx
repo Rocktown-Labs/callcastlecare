@@ -399,16 +399,7 @@ const PhotoSection = ({
           })}
         </ul>
       ) : null}
-      {addMessage ? (
-        <p
-          className="text-sm font-medium text-rose-600 outline-none"
-          data-booking-error
-          role="alert"
-          tabIndex={-1}
-        >
-          {addMessage}
-        </p>
-      ) : null}
+      <FieldError message={addMessage} />
       <p className="text-xs text-slate-500">
         Photos upload securely when you continue. We use them to confirm size
         and staining before the final invoice.

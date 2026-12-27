@@ -1,14 +1,9 @@
+/* @jsxRuntime automatic */
 /* @jsxImportSource react */
 import { Section, Text } from "@react-email/components";
-import React from "react";
 
 import { castleCareUrl, formatCents } from "../theme";
 import { EmailShell, InfoRow, PrimaryButton } from "./components";
-
-// Classic JSX (tsx) needs the React binding; this keeps it used when
-// the automatic runtime type-checks this source in other packages.
-const ReactRuntime = React;
-export { ReactRuntime };
 
 export interface PaymentReceiptEmailProps {
   amountPaidCents: number;
