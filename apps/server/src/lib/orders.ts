@@ -524,9 +524,7 @@ export const finalizeCheckoutPayment = async (input: {
       // paid + remaining balance.
       const nonServiceTotalCents = Math.max(
         0,
-        sessionTotalCents -
-          serviceItemsTotalCents -
-          excludedPreorderTotalCents
+        sessionTotalCents - serviceItemsTotalCents - excludedPreorderTotalCents
       );
       const allocatedStandaloneTipCents = Math.min(
         standaloneTipTotalCents,

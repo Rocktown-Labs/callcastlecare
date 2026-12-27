@@ -320,8 +320,8 @@ describe("finalizeCheckoutPayment", () => {
       basePriceCents: 32_900,
       depositPaidCents: 7500,
       remainingBalanceCents: 25_900,
-      totalPriceCents: 33_400,
       tipAmountCents: 0,
+      totalPriceCents: 33_400,
     });
     expect(mocks.orderItemInsertValues.at(-1)).toMatchObject({
       amountCents: 33_400,

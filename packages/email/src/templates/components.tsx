@@ -15,13 +15,14 @@ import {
   Text,
   pixelBasedPreset,
 } from "@react-email/components";
-import React, { type ReactNode } from "react";
+import React from "react";
+import type { ReactNode } from "react";
 
 import { emailTheme } from "../theme";
 
 // Classic JSX (tsx) needs the React binding; this keeps it used when
 // the automatic runtime type-checks this source in other packages.
-export { React };
+export const EmailReact = React;
 
 const getAssetUrl = (input: {
   previewPathname: string;
