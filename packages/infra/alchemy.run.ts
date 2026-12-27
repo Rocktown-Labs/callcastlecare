@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 
 const mediaBucket = Cloudflare.R2.Bucket("media", {
   cors: [
@@ -45,6 +46,16 @@ export const server = Cloudflare.Worker("castlecare-server", {
       Config.withDefault("")
     ),
     HYPERDRIVE: Cloudflare.Hyperdrive.lookup("HYPERDRIVE", {
+      // Local Alchemy dev bypasses Hyperdrive. Keep it on loopback and use the
+      // same database credentials as apps/server/vitest.setup.ts.
+      dev: {
+        database: "castlecare_test",
+        host: "127.0.0.1",
+        password: Redacted.make("test"),
+        port: 5432,
+        scheme: "postgres",
+        user: "test",
+      },
       hyperdriveId: "275c0871253a40849cb5bca626bfcc67",
     }),
     LOG_LEVEL: Config.String("LOG_LEVEL").pipe(Config.withDefault("info")),

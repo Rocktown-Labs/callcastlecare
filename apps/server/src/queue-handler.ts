@@ -56,7 +56,7 @@ export const handleQueueBatch: ExportedHandlerQueueHandler<
   try {
     await withRequestDatabase(databaseUrl, async (database) => {
       configureQueue(record.QUEUE as Queue | undefined);
-      setRuntimeEnvSource(record as Record<string, string | undefined>);
+      setRuntimeEnvSource(record);
 
       await withRequestAuth(
         record as unknown as AuthConfig,

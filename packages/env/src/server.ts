@@ -40,7 +40,7 @@ const buildEnv = (source: EnvSource) => {
               .every((origin) => z.url().safeParse(origin.trim()).success),
           "CORS_ORIGIN must be a URL or a comma-separated list of URLs"
         ),
-      DATABASE_URL: z.string().min(1),
+      DATABASE_URL: z.string().min(1).optional(),
       GOOGLE_CLIENT_ID: z.string().min(1).optional(),
       GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
       NODE_ENV: z
@@ -81,10 +81,14 @@ const buildEnv = (source: EnvSource) => {
 
 export type Env = ReturnType<typeof buildEnv>;
 
-export const setRuntimeEnvSource = (
-  source: Record<string, string | undefined>
-): void => {
-  envSource = source;
+export const setRuntimeEnvSource = (source: Record<string, unknown>): void => {
+  const stringSource: EnvSource = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (typeof value === "string") {
+      stringSource[key] = value;
+    }
+  }
+  envSource = stringSource;
   cachedEnv = undefined;
 };
 
