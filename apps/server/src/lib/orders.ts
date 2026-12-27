@@ -512,12 +512,13 @@ export const finalizeCheckoutPayment = async (input: {
         // they are part of what the customer pays. Spread that remainder
         // across the service orders so each order's total reconciles with
         // paid + remaining balance.
-        const serviceItemsTotalCents = items.reduce((sum, item) => {
+        let serviceItemsTotalCents = 0;
+        for (const item of items) {
           const metadata = (item.metadataJson ?? {}) as Record<string, unknown>;
-          return getServiceOrderTypes(metadata).length > 0
-            ? sum + item.totalPriceCents
-            : sum;
-        }, 0);
+          if (getServiceOrderTypes(metadata).length > 0) {
+            serviceItemsTotalCents += item.totalPriceCents;
+          }
+        }
         const sessionTotalCentsForOrders =
           typeof sessionTotalCents === "number" &&
           Number.isFinite(sessionTotalCents)
