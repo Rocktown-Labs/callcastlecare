@@ -34,7 +34,8 @@ import type { WelcomeEmailProps } from "./templates/welcome";
 
 // Classic JSX (tsx) needs the React binding; this keeps it used when
 // the automatic runtime type-checks this source in other packages.
-export const EmailReact = React;
+const ReactRuntime = React;
+export { ReactRuntime };
 
 interface RenderedEmail {
   html: string;

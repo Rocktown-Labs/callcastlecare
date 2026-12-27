@@ -7,7 +7,8 @@ import { EmailShell, PrimaryButton } from "./components";
 
 // Classic JSX (tsx) needs the React binding; this keeps it used when
 // the automatic runtime type-checks this source in other packages.
-export const EmailReact = React;
+const ReactRuntime = React;
+export { ReactRuntime };
 
 export interface ActionEmailProps {
   body: string;
