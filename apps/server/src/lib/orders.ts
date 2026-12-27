@@ -404,6 +404,7 @@ export const finalizeCheckoutPayment = async (input: {
   const sessionTotalCents = existingSession.totalCents;
   // Computed inside the transaction once any home preorder lines are excluded
   // from the service-order totals.
+  let serviceSessionTotalCents = 0;
   let depositPaidCents = 0;
   let remainingBalanceCents = 0;
   const quoteTrackingId =
@@ -513,7 +514,7 @@ export const finalizeCheckoutPayment = async (input: {
         }
       }
       totalOrderComponents = Math.max(1, totalOrderComponents);
-      const serviceSessionTotalCents = Math.max(
+      serviceSessionTotalCents = Math.max(
         0,
         sessionTotalCents - excludedPreorderTotalCents
       );
@@ -894,7 +895,7 @@ export const finalizeCheckoutPayment = async (input: {
         }))
       : "Address on file";
 
-    const totalCents = existingSession.totalCents;
+    const totalCents = serviceSessionTotalCents;
     const depositCents = depositPaidCents;
     const isPaidInFull =
       paymentOption === "pay_full" || remainingBalanceCents === 0;

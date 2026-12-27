@@ -28,6 +28,18 @@ const mocks = vi.hoisted(() => ({
   orders: {},
   publishOutboxEvent: vi.fn(),
   quoteRequests: {},
+  renderAdminBookingAlertEmail: vi.fn(() =>
+    Promise.resolve({
+      html: "<p>admin alert</p>",
+      text: "admin alert",
+    })
+  ),
+  renderBookingReceivedEmail: vi.fn(() =>
+    Promise.resolve({
+      html: "<p>booking received</p>",
+      text: "booking received",
+    })
+  ),
   sendEmail: vi.fn(),
   serviceLegs: {},
   txInsert: vi.fn(),
@@ -96,18 +108,8 @@ vi.mock("./integrations/email", () => ({
 
 vi.mock("@callcastlecare/email", () => ({
   castleCareUrl: vi.fn((path: string) => `https://callcastlecare.com${path}`),
-  renderAdminBookingAlertEmail: vi.fn(() =>
-    Promise.resolve({
-      html: "<p>admin alert</p>",
-      text: "admin alert",
-    })
-  ),
-  renderBookingReceivedEmail: vi.fn(() =>
-    Promise.resolve({
-      html: "<p>booking received</p>",
-      text: "booking received",
-    })
-  ),
+  renderAdminBookingAlertEmail: mocks.renderAdminBookingAlertEmail,
+  renderBookingReceivedEmail: mocks.renderBookingReceivedEmail,
 }));
 
 vi.mock("@callcastlecare/env/server", () => ({
@@ -459,6 +461,19 @@ describe("finalizeCheckoutPayment", () => {
     expect(mocks.orderItemInsertValues.at(-1)).toMatchObject({
       amountCents: 32_000,
     });
+    expect(mocks.renderBookingReceivedEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        depositCents: 7500,
+        remainingBalanceCents: 24_500,
+        totalCents: 32_000,
+      })
+    );
+    expect(mocks.renderAdminBookingAlertEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        amountDueCents: 7500,
+        remainingBalanceCents: 24_500,
+      })
+    );
   });
 
   it("re-publishes the welcome event on retry when orders already exist", async () => {

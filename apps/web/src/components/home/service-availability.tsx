@@ -11,10 +11,8 @@ import { useEffect, useState } from "react";
 import { serviceHoursLabel } from "@/lib/scheduling";
 
 const OPEN_HOUR = serviceDayOpenMinutes / 60;
-const LAST_SLOT = bookingTimeSlots.at(-1);
-const CLOSE_HOUR = LAST_SLOT
-  ? getSlotStartHour(LAST_SLOT) + bookingWindowHours
-  : OPEN_HOUR + bookingTimeSlots.length * bookingWindowHours;
+const LAST_SLOT = bookingTimeSlots[bookingTimeSlots.length - 1];
+const CLOSE_HOUR = getSlotStartHour(LAST_SLOT) + bookingWindowHours;
 
 const getIsOpenNow = () => {
   const hour = getBookingZoneHour(new Date());

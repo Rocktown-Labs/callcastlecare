@@ -20,6 +20,7 @@ import {
   phoneSchema,
   positiveWholeNumberStringSchema,
 } from "@callcastlecare/api/validation";
+import { BookingErrorText } from "@callcastlecare/ui/components/booking-error-text";
 import { Button } from "@callcastlecare/ui/components/button";
 import { Input } from "@callcastlecare/ui/components/input";
 import { Label } from "@callcastlecare/ui/components/label";
@@ -2020,23 +2021,6 @@ const resolveInitialStep = (
   return requestedStep;
 };
 
-const BookingErrorText = ({
-  className,
-  message,
-}: {
-  className: string;
-  message: string;
-}) => (
-  <p
-    className={`${className} outline-none`}
-    data-booking-error
-    role="alert"
-    tabIndex={-1}
-  >
-    {message}
-  </p>
-);
-
 // Bring the first invalid field into view after a failed step submit. Some
 // errors (pressure washing answers) sit far above the Continue button. Wait
 // for React to commit the error nodes across animation frames instead of
@@ -2266,6 +2250,7 @@ const ScheduleDateTimePicker = ({
   onTimeSlotChange,
   stateCode = null,
   timeSlot,
+  timeSlotError,
 }: {
   date: string;
   dateError?: string;
@@ -2276,6 +2261,7 @@ const ScheduleDateTimePicker = ({
   onTimeSlotChange: (value: string) => void;
   stateCode?: string | null;
   timeSlot: string;
+  timeSlotError?: string;
 }) => {
   const selectedDate = date ? new Date(`${date}T12:00:00`) : new Date();
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
@@ -2450,7 +2436,10 @@ const ScheduleDateTimePicker = ({
           </div>
         ) : null}
         {dateError ? (
-          <p className="text-sm text-rose-600">{dateError}</p>
+          <BookingErrorText
+            className="text-sm text-rose-600"
+            message={dateError}
+          />
         ) : null}
       </div>
 
@@ -2486,6 +2475,12 @@ const ScheduleDateTimePicker = ({
             className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400"
           />
         </div>
+        {timeSlotError ? (
+          <BookingErrorText
+            className="text-sm text-rose-600"
+            message={timeSlotError}
+          />
+        ) : null}
       </div>
     </div>
   );
@@ -3658,6 +3653,7 @@ const BookingWizard = (props: BookingWizardProps) => {
                 onTimeSlotChange={(value) => setDraftValue("timeSlot", value)}
                 stateCode={draft.addressStateCode}
                 timeSlot={draft.timeSlot}
+                timeSlotError={errors.timeSlot}
               />
             </div>
 
@@ -4342,10 +4338,12 @@ const BookingWizard = (props: BookingWizardProps) => {
               />
             ))}
           </div>
-          {Object.values(errors).map((error) => (
-            <p className="mt-3 text-sm text-rose-300" key={error}>
-              {error}
-            </p>
+          {Object.entries(errors).map(([key, error]) => (
+            <BookingErrorText
+              className="mt-3 text-sm text-rose-300"
+              key={key}
+              message={error}
+            />
           ))}
           <StepActions onBack={() => goToStep(2)}>
             <StepButton onClick={() => void continueFromStep(3)} />

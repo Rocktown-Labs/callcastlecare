@@ -23,6 +23,7 @@ import type {
   PressureWashingTier,
   SidingType,
 } from "@callcastlecare/api";
+import { BookingErrorText } from "@callcastlecare/ui/components/booking-error-text";
 import { cn } from "@callcastlecare/ui/lib/utils";
 import { Link } from "@tanstack/react-router";
 import { ImagePlus, Info, PhoneCall, X } from "lucide-react";
@@ -186,16 +187,19 @@ export interface PressureWashingConfiguratorProps {
   value: PressureWashingDraft;
 }
 
-const FieldError = ({ message }: { message?: string }) =>
+const FieldError = ({
+  message,
+  reveal = true,
+}: {
+  message?: string;
+  reveal?: boolean;
+}) =>
   message ? (
-    <p
-      className="text-sm font-medium text-rose-600 outline-none"
-      data-booking-error
-      role="alert"
-      tabIndex={-1}
-    >
-      {message}
-    </p>
+    <BookingErrorText
+      className="text-sm font-medium text-rose-600"
+      message={message}
+      reveal={reveal}
+    />
   ) : null;
 
 const CheckRow = ({
@@ -399,7 +403,7 @@ const PhotoSection = ({
           })}
         </ul>
       ) : null}
-      <FieldError message={addMessage} />
+      <FieldError message={addMessage} reveal={false} />
       <p className="text-xs text-slate-500">
         Photos upload securely when you continue. We use them to confirm size
         and staining before the final invoice.
