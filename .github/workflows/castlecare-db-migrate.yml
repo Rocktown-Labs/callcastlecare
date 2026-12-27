@@ -3,13 +3,21 @@ name: CastleCare production database migrations
 on:
   workflow_dispatch:
     inputs:
-      expected_database:
-        description: Exact PostgreSQL database name to verify before applying migrations
+      operation:
+        description: Inspect the database target or apply pending migrations
         required: true
+        type: choice
+        default: inspect
+        options:
+          - inspect
+          - migrate
+      expected_database:
+        description: Exact PostgreSQL database name to confirm before migration
+        required: false
         type: string
       confirmation:
-        description: Type APPLY to run pending production migrations
-        required: true
+        description: Type APPLY when operation is migrate
+        required: false
         type: string
 
 permissions:
@@ -27,11 +35,13 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Confirm production migration
+        if: inputs.operation == 'migrate'
         env:
           CONFIRMATION: ${{ inputs.confirmation }}
+          EXPECTED_DATABASE: ${{ inputs.expected_database }}
         run: |
-          if [ "$CONFIRMATION" != "APPLY" ]; then
-            echo "::error::Type APPLY to confirm the production migration."
+          if [ "$CONFIRMATION" != "APPLY" ] || [ -z "$EXPECTED_DATABASE" ]; then
+            echo "::error::Migration requires the exact database name and confirmation APPLY."
             exit 1
           fi
 
@@ -57,10 +67,11 @@ jobs:
             exit 1
           fi
 
-      - name: Verify database target
+      - name: Inspect database target
         working-directory: packages/db
         env:
           DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
+          OPERATION: ${{ inputs.operation }}
           EXPECTED_DATABASE: ${{ inputs.expected_database }}
         run: |
           bun -e 'import postgres from "postgres";
@@ -68,17 +79,17 @@ jobs:
           try {
             const rows = await sql.unsafe("SELECT current_database() AS database_name");
             const actual = rows[0]?.database_name;
-            if (actual !== process.env.EXPECTED_DATABASE) {
-              console.error("Database mismatch: expected " + process.env.EXPECTED_DATABASE + ", connected to " + actual + ".");
+            console.log("Connected PostgreSQL database: " + actual);
+            if (process.env.OPERATION === "migrate" && actual !== process.env.EXPECTED_DATABASE) {
+              console.error("Database mismatch: expected " + process.env.EXPECTED_DATABASE + ". No migrations were applied.");
               process.exitCode = 1;
-            } else {
-              console.log("Verified PostgreSQL database " + actual + ".");
             }
           } finally {
             await sql.end();
           }'
 
       - name: Apply pending Drizzle migrations
+        if: inputs.operation == 'migrate'
         working-directory: packages/db
         env:
           DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
