@@ -188,7 +188,12 @@ export interface PressureWashingConfiguratorProps {
 
 const FieldError = ({ message }: { message?: string }) =>
   message ? (
-    <p className="text-sm font-medium text-rose-600" role="alert">
+    <p
+      className="text-sm font-medium text-rose-600 outline-none"
+      data-booking-error
+      role="alert"
+      tabIndex={-1}
+    >
       {message}
     </p>
   ) : null;
@@ -395,7 +400,12 @@ const PhotoSection = ({
         </ul>
       ) : null}
       {addMessage ? (
-        <p className="text-sm font-medium text-rose-600" role="alert">
+        <p
+          className="text-sm font-medium text-rose-600 outline-none"
+          data-booking-error
+          role="alert"
+          tabIndex={-1}
+        >
           {addMessage}
         </p>
       ) : null}

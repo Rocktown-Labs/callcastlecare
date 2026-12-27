@@ -508,6 +508,25 @@ export const finalizeCheckoutPayment = async (input: {
       let globalComponentIndex = 0;
 
       if (!hasOrdersForSession) {
+        // Fees, travel, and standalone tip lines are not service items, but
+        // they are part of what the customer pays. Spread that remainder
+        // across the service orders so each order's total reconciles with
+        // paid + remaining balance.
+        const serviceItemsTotalCents = items.reduce((sum, item) => {
+          const metadata = (item.metadataJson ?? {}) as Record<string, unknown>;
+          return getServiceOrderTypes(metadata).length > 0
+            ? sum + item.totalPriceCents
+            : sum;
+        }, 0);
+        const sessionTotalCentsForOrders =
+          typeof sessionTotalCents === "number" &&
+          Number.isFinite(sessionTotalCents)
+            ? sessionTotalCents
+            : serviceItemsTotalCents;
+        const nonServiceTotalCents = Math.max(
+          0,
+          sessionTotalCentsForOrders - serviceItemsTotalCents
+        );
         for (const item of items) {
           const metadata = (item.metadataJson ?? {}) as Record<string, unknown>;
 
@@ -525,14 +544,15 @@ export const finalizeCheckoutPayment = async (input: {
             component,
           ] of serviceOrderTypes.entries()) {
             const componentCount = serviceOrderTypes.length;
+            const componentGlobalIndex = globalComponentIndex;
             const componentOrderRemainingCents = allocateCents(
               remainingBalanceCents,
-              globalComponentIndex,
+              componentGlobalIndex,
               totalOrderComponents
             );
             const componentDepositPaidCents = allocateCents(
               depositPaidCents,
-              globalComponentIndex,
+              componentGlobalIndex,
               totalOrderComponents
             );
             globalComponentIndex += 1;
@@ -708,11 +728,17 @@ export const finalizeCheckoutPayment = async (input: {
                   componentIndex,
                   componentCount
                 ),
-                totalPriceCents: allocateCents(
-                  item.totalPriceCents,
-                  componentIndex,
-                  componentCount
-                ),
+                totalPriceCents:
+                  allocateCents(
+                    item.totalPriceCents,
+                    componentIndex,
+                    componentCount
+                  ) +
+                  allocateCents(
+                    nonServiceTotalCents,
+                    componentGlobalIndex,
+                    totalOrderComponents
+                  ),
               })
               .returning({
                 id: orders.id,

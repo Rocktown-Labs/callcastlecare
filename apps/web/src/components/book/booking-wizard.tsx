@@ -2020,6 +2020,26 @@ const resolveInitialStep = (
   return requestedStep;
 };
 
+// Bring the first invalid field into view after a failed step submit. Some
+// errors (pressure washing answers) sit far above the Continue button.
+const revealFirstBookingError = () => {
+  if (typeof window === "undefined") {
+    return;
+  }
+  window.setTimeout(() => {
+    window.requestAnimationFrame(() => {
+      const target = document.querySelector<HTMLElement>(
+        "[data-booking-error]"
+      );
+      if (!target) {
+        return;
+      }
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.focus({ preventScroll: true });
+    });
+  }, 80);
+};
+
 const wizardSteps = [
   { icon: Calendar, label: "Schedule" },
   { icon: User, label: "Contact" },
@@ -2207,7 +2227,16 @@ const RoundedField = ({
         {...props}
       />
     </div>
-    {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+    {error ? (
+      <p
+        className="text-sm text-rose-600 outline-none"
+        data-booking-error
+        role="alert"
+        tabIndex={-1}
+      >
+        {error}
+      </p>
+    ) : null}
   </div>
 );
 
@@ -3156,7 +3185,11 @@ const BookingWizard = (props: BookingWizardProps) => {
     ) {
       setOpenDetailService("pressure-washing");
     }
-    return Object.keys(nextErrors).length === 0;
+    const hasErrors = Object.keys(nextErrors).length > 0;
+    if (hasErrors) {
+      revealFirstBookingError();
+    }
+    return !hasErrors;
   };
 
   const continueFromStep = async (step: WizardStep) => {
@@ -3182,6 +3215,7 @@ const BookingWizard = (props: BookingWizardProps) => {
       if (uploadResult.error) {
         setErrors({ "pw.photos": uploadResult.error });
         setOpenDetailService("pressure-washing");
+        revealFirstBookingError();
         return;
       }
       if (uploadResult.draft !== nextDraft) {
@@ -3280,6 +3314,7 @@ const BookingWizard = (props: BookingWizardProps) => {
       if (preparation.checkoutError) {
         setCheckoutError(preparation.checkoutError);
       }
+      revealFirstBookingError();
       return;
     }
     const workingDraft = preparation.draft;
@@ -4766,7 +4801,12 @@ const BookingWizard = (props: BookingWizardProps) => {
                     ))}
                   </div>
                   {errors.paymentOption ? (
-                    <p className="mt-3 text-sm text-rose-300">
+                    <p
+                      className="mt-3 text-sm text-rose-300 outline-none"
+                      data-booking-error
+                      role="alert"
+                      tabIndex={-1}
+                    >
                       {errors.paymentOption}
                     </p>
                   ) : null}

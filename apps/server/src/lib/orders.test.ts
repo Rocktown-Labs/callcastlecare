@@ -270,6 +270,53 @@ describe("finalizeCheckoutPayment", () => {
     expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
   });
 
+  it("includes technology fee lines in the order total so paid plus balance reconciles", async () => {
+    mocks.dbQueryCheckoutSession.mockResolvedValue({
+      ...checkoutSession,
+      metadataJson: { paymentOption: "deposit_invoice" },
+      totalCents: 33_400,
+    });
+    mocks.txQueryCheckoutItems.mockResolvedValue([
+      {
+        basePriceCents: 32_900,
+        itemKind: "pressure_washing",
+        metadataJson: { serviceType: "pressure_washing" },
+        scheduledEndAt: new Date("2026-09-01T16:00:00.000Z"),
+        scheduledStartAt: new Date("2026-09-01T14:00:00.000Z"),
+        timingType: "scheduled",
+        tipAmountCents: 0,
+        totalPriceCents: 32_900,
+      },
+      {
+        basePriceCents: 500,
+        itemKind: "lawncare",
+        metadataJson: { serviceType: "fee" },
+        scheduledEndAt: null,
+        scheduledStartAt: null,
+        timingType: "asap",
+        tipAmountCents: 0,
+        totalPriceCents: 500,
+      },
+    ]);
+    mocks.orderInsertReturning.mockReturnValue([
+      { id: 9, serviceType: "pressure_washing" },
+    ]);
+
+    const result = await finalizeCheckoutPayment({
+      checkoutSessionId: checkoutSession.id,
+      stripePaymentIntentId: "pi_deposit",
+    });
+
+    expect(result.createdOrderIds).toEqual([9]);
+    const inserted = mocks.orderInsertValues.at(-1);
+    expect(inserted).toMatchObject({
+      basePriceCents: 32_900,
+      depositPaidCents: 7500,
+      remainingBalanceCents: 25_900,
+      totalPriceCents: 33_400,
+    });
+  });
+
   it("re-publishes the welcome event on retry when orders already exist", async () => {
     mocks.txOrdersFindMany.mockResolvedValue([{ id: 7 }]);
 
