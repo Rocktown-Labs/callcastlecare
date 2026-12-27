@@ -1,4 +1,4 @@
-/* @jsxImportSource react */
+import React from "react";
 import { Section, Text } from "@react-email/components";
 
 import { formatCents } from "../theme";
