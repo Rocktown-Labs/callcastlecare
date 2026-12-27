@@ -638,6 +638,28 @@ const parseStoredDraft = () => {
   }
 };
 
+const hasRestorableDraft = (draft: BookingDraft | null) => {
+  if (!draft || typeof draft !== "object") {
+    return false;
+  }
+
+  const contact =
+    typeof draft.contact === "object" && draft.contact !== null
+      ? draft.contact
+      : null;
+
+  return Boolean(
+    (typeof draft.address === "string" && draft.address.trim()) ||
+    (Array.isArray(draft.services) && draft.services.length > 0) ||
+    (typeof draft.date === "string" && draft.date) ||
+    (typeof draft.timeSlot === "string" && draft.timeSlot) ||
+    (contact &&
+      [contact.name, contact.email, contact.phone].some(
+        (value) => typeof value === "string" && value.trim()
+      ))
+  );
+};
+
 const getStoredQuoteAccessToken = (trackingId: string) => {
   if (typeof window === "undefined" || !trackingId) {
     return "";
@@ -2745,15 +2767,10 @@ const BookingWizard = (props: BookingWizardProps) => {
   const navigate = useNavigate();
   const { data: session } = authClient.useSession();
   const isReturningCustomer = Boolean(session?.user);
-  const storedDraft = parseStoredDraft();
-  const hasStoredDraft =
-    Boolean(storedDraft) &&
-    !props.initialResumeDraft &&
-    props.initialServices.length === 0 &&
-    !props.initialAddress &&
-    !props.initialAddressId;
-  const [shouldShowStoredDraft, setShouldShowStoredDraft] =
-    useState(hasStoredDraft);
+  const [storedDraft, setStoredDraft] = useState<BookingDraft | null>(null);
+  const [hasLoadedStoredDraft, setHasLoadedStoredDraft] = useState(false);
+  const [shouldOfferStoredDraftResume, setShouldOfferStoredDraftResume] =
+    useState(false);
   const quoteRequestTrackingId = useMemo(() => {
     if (props.initialQuoteRequestId) {
       if (typeof window !== "undefined") {
@@ -2765,10 +2782,12 @@ const BookingWizard = (props: BookingWizardProps) => {
     return getOrCreateTrackingId();
   }, [props.initialQuoteRequestId]);
   const [draft, setDraft] = useState<BookingDraft>(() =>
-    sanitizeDraftForCurrentCart(buildInitialDraft(props, storedDraft))
+    sanitizeDraftForCurrentCart(buildInitialDraft(props, null))
   );
+  const shouldShowStoredDraft =
+    shouldOfferStoredDraftResume && !hasRestorableDraft(draft);
   const [activeStep, setActiveStep] = useState<WizardStep>(() =>
-    resolveInitialStep(props, storedDraft)
+    resolveInitialStep(props, null)
   );
   const [openProductService, setOpenProductService] =
     useState<ServiceId | null>(draft.services[0] ?? null);
@@ -2788,6 +2807,36 @@ const BookingWizard = (props: BookingWizardProps) => {
   );
   const [isCheckoutSubmitting, setIsCheckoutSubmitting] = useState(false);
   const [allowCashCheckout, setAllowCashCheckout] = useState(true);
+
+  // localStorage is browser-only; apply it after the server markup hydrates.
+  /* eslint-disable react/react-compiler */
+  useEffect(() => {
+    const nextStoredDraft = parseStoredDraft();
+    const canRestoreDraft = hasRestorableDraft(nextStoredDraft);
+    const shouldOfferResume =
+      canRestoreDraft &&
+      !props.initialResumeDraft &&
+      props.initialServices.length === 0 &&
+      !props.initialAddress &&
+      !props.initialAddressId;
+
+    setStoredDraft(canRestoreDraft ? nextStoredDraft : null);
+    setShouldOfferStoredDraftResume(shouldOfferResume);
+
+    if (props.initialResumeDraft && canRestoreDraft && nextStoredDraft) {
+      const nextDraft = sanitizeDraftForCurrentCart(
+        buildInitialDraft(props, nextStoredDraft)
+      );
+      setDraft(nextDraft);
+      setActiveStep(resolveInitialStep(props, nextStoredDraft));
+      setIsAddressValidated(Boolean(nextDraft.addressId));
+      setOpenDetailService(nextDraft.services[0] ?? null);
+      setOpenProductService(nextDraft.services[0] ?? null);
+    }
+
+    setHasLoadedStoredDraft(true);
+  }, [props]);
+  /* eslint-enable react/react-compiler */
 
   useEffect(() => {
     let active = true;
@@ -2828,8 +2877,16 @@ const BookingWizard = (props: BookingWizardProps) => {
   }, []);
 
   useEffect(() => {
-    window.localStorage.setItem(storageKey, JSON.stringify(draft));
-  }, [draft]);
+    if (!hasLoadedStoredDraft) {
+      return;
+    }
+
+    if (hasRestorableDraft(draft)) {
+      window.localStorage.setItem(storageKey, JSON.stringify(draft));
+    } else if (!shouldShowStoredDraft) {
+      window.localStorage.removeItem(storageKey);
+    }
+  }, [draft, hasLoadedStoredDraft, shouldShowStoredDraft]);
 
   // Saved so a resumed booking can restore pressure washing answers. Only
   // written while pressure washing is in the cart, so opening /book for other
@@ -3083,7 +3140,7 @@ const BookingWizard = (props: BookingWizardProps) => {
     setIsAddressValidated(false);
     setOpenDetailService(null);
     setOpenProductService(null);
-    setShouldShowStoredDraft(false);
+    setShouldOfferStoredDraftResume(false);
     setActiveStep(0);
     navigate({
       replace: true,
@@ -3099,7 +3156,7 @@ const BookingWizard = (props: BookingWizardProps) => {
     setOpenDetailService(nextDraft.services[0] ?? null);
     setOpenProductService(nextDraft.services[0] ?? null);
     setErrors({});
-    setShouldShowStoredDraft(false);
+    setShouldOfferStoredDraftResume(false);
     navigate({
       replace: true,
       search: (current) =>
