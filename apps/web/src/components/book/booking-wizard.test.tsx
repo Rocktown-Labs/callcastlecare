@@ -163,6 +163,40 @@ describe("BookingWizard", () => {
     navigate.mockClear();
   });
 
+  it("keeps a saved draft until resumed and removes it when cleared", async () => {
+    mockFetch();
+    seedCompleteDraft();
+    const savedDraft = window.localStorage.getItem(
+      "callcastlecare.booking-draft.v1"
+    );
+
+    const { unmount } = render(<BookingWizard initialServices={[]} />);
+
+    expect(
+      await screen.findByRole("button", {
+        name: /continue where you left off/iu,
+      })
+    ).toBeTruthy();
+    expect(window.localStorage.getItem("callcastlecare.booking-draft.v1")).toBe(
+      savedDraft
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /clear booking/iu }));
+    await waitFor(() => {
+      expect(
+        window.localStorage.getItem("callcastlecare.booking-draft.v1")
+      ).toBeNull();
+    });
+
+    unmount();
+    render(<BookingWizard initialServices={[]} />);
+    expect(
+      screen.queryByRole("button", {
+        name: /continue where you left off/iu,
+      })
+    ).toBeNull();
+  });
+
   it("starts blank on /book and validates the schedule step", async () => {
     mockFetch();
 
