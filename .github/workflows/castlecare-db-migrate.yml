@@ -1,0 +1,96 @@
+name: CastleCare production database migrations
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Inspect the database target or apply pending migrations
+        required: true
+        type: choice
+        default: inspect
+        options:
+          - inspect
+          - migrate
+      expected_database:
+        description: Exact PostgreSQL database name to confirm before migration
+        required: false
+        type: string
+      confirmation:
+        description: Type APPLY when operation is migrate
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: castlecare-production-database-migrations
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    steps:
+      - name: Confirm production migration
+        if: inputs.operation == 'migrate'
+        env:
+          CONFIRMATION: ${{ inputs.confirmation }}
+          EXPECTED_DATABASE: ${{ inputs.expected_database }}
+        run: |
+          if [ "$CONFIRMATION" != "APPLY" ] || [ -z "$EXPECTED_DATABASE" ]; then
+            echo "::error::Migration requires the exact database name and confirmation APPLY."
+            exit 1
+          fi
+
+      - name: Check out master
+        uses: actions/checkout@v6
+        with:
+          ref: master
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.14
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check migration credential
+        env:
+          DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::CASTLECARE_MIGRATION_DATABASE_URL is unavailable. Add it to the production environment or repository secrets."
+            exit 1
+          fi
+
+      - name: Inspect database target
+        working-directory: packages/db
+        env:
+          DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
+          OPERATION: ${{ inputs.operation }}
+          EXPECTED_DATABASE: ${{ inputs.expected_database }}
+        run: |
+          bun -e 'import postgres from "postgres";
+          const sql = postgres(process.env.DATABASE_URL ?? "", { max: 1, prepare: false });
+          try {
+            const rows = await sql.unsafe("SELECT current_database() AS database_name");
+            const actual = rows[0]?.database_name;
+            console.log("Connected PostgreSQL database: " + actual);
+            if (process.env.OPERATION === "migrate" && actual !== process.env.EXPECTED_DATABASE) {
+              console.error("Database mismatch: expected " + process.env.EXPECTED_DATABASE + ". No migrations were applied.");
+              process.exitCode = 1;
+            }
+          } finally {
+            await sql.end();
+          }'
+
+      - name: Apply pending Drizzle migrations
+        if: inputs.operation == 'migrate'
+        working-directory: packages/db
+        env:
+          DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
+        run: bun run db:migrate
