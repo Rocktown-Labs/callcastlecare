@@ -1,4 +1,3 @@
-import React from "react";
 import {
   Body,
   Button,
@@ -15,6 +14,7 @@ import {
   Text,
   pixelBasedPreset,
 } from "@react-email/components";
+import React from "react";
 import type { ReactNode } from "react";
 
 import { emailTheme } from "../theme";

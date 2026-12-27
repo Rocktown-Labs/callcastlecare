@@ -1,5 +1,5 @@
-import React from "react";
 import { Section, Text } from "@react-email/components";
+import React from "react";
 
 import { formatCents } from "../theme";
 import { EmailShell, InfoRow, PrimaryButton } from "./components";

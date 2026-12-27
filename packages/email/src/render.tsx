@@ -1,5 +1,5 @@
-import React from "react";
 import { render } from "@react-email/render";
+import React from "react";
 import type { ReactElement } from "react";
 
 import { ActionEmail } from "./templates/action-email";
