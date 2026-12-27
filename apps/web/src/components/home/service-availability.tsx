@@ -11,7 +11,9 @@ import { useEffect, useState } from "react";
 import { serviceHoursLabel } from "@/lib/scheduling";
 
 const OPEN_HOUR = serviceDayOpenMinutes / 60;
-const LAST_SLOT = bookingTimeSlots.at(-1)!;
+// The slot tuple is non-empty; the fallback only narrows the type without
+// inventing hours that are not in the shared schedule.
+const LAST_SLOT = bookingTimeSlots.at(-1) ?? bookingTimeSlots[0];
 const CLOSE_HOUR = getSlotStartHour(LAST_SLOT) + bookingWindowHours;
 
 const getIsOpenNow = () => {
