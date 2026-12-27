@@ -12,7 +12,7 @@ on:
           - inspect
           - migrate
       expected_database:
-        description: Exact PostgreSQL database name to confirm before migration
+        description: Database name only (for example, castlecare), not a URL, host, or port
         required: false
         type: string
       confirmation:
@@ -67,10 +67,20 @@ jobs:
             exit 1
           fi
 
+      - name: Normalize migration connection URL
+        env:
+          DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
+        run: |
+          bun -e 'import { appendFileSync } from "node:fs";
+          const url = new URL(process.env.DATABASE_URL ?? "");
+          url.searchParams.delete("sslrootcert");
+          url.searchParams.set("sslmode", "verify-full");
+          appendFileSync(process.env.GITHUB_ENV ?? "", `DATABASE_URL=${url.toString()}\n`);
+          '
+
       - name: Inspect database target
         working-directory: packages/db
         env:
-          DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
           OPERATION: ${{ inputs.operation }}
           EXPECTED_DATABASE: ${{ inputs.expected_database }}
         run: |
@@ -91,6 +101,4 @@ jobs:
       - name: Apply pending Drizzle migrations
         if: inputs.operation == 'migrate'
         working-directory: packages/db
-        env:
-          DATABASE_URL: ${{ secrets.CASTLECARE_MIGRATION_DATABASE_URL }}
         run: bun run db:migrate
