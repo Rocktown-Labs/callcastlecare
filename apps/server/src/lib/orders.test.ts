@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   or: vi.fn(),
   orderInsertReturning: vi.fn(),
   orderInsertValues: [] as Record<string, unknown>[],
+  orderItemInsertValues: [] as Record<string, unknown>[],
+  orderItems: {},
   orderMediaInsert: vi.fn(),
   orderMediaLinks: {},
   orders: {},
@@ -71,7 +73,7 @@ vi.mock("@callcastlecare/db/schema/index", () => ({
   customers: mocks.customers,
   homePreorders: {},
   mediaAssets: mocks.mediaAssets,
-  orderItems: {},
+  orderItems: mocks.orderItems,
   orderMediaLinks: mocks.orderMediaLinks,
   orderStatusHistory: {},
   orders: mocks.orders,
@@ -182,6 +184,7 @@ beforeEach(() => {
   mocks.txSelectOrderMediaLinks.mockResolvedValue([]);
   mocks.orderMediaInsert.mockImplementation(() => Promise.resolve());
   mocks.orderInsertValues.length = 0;
+  mocks.orderItemInsertValues.length = 0;
   mocks.txUpdate.mockReturnValue({
     set: vi.fn(() => ({ where: vi.fn(() => Promise.resolve()) })),
   });
@@ -200,6 +203,10 @@ beforeEach(() => {
       if (table === mocks.orders) {
         mocks.orderInsertValues.push(values);
         return { returning: mocks.orderInsertReturning };
+      }
+      if (table === mocks.orderItems) {
+        mocks.orderItemInsertValues.push(values);
+        return Promise.resolve();
       }
       if (table === mocks.orderMediaLinks) {
         return { onConflictDoNothing: () => mocks.orderMediaInsert(values) };
@@ -314,6 +321,69 @@ describe("finalizeCheckoutPayment", () => {
       depositPaidCents: 7500,
       remainingBalanceCents: 25_900,
       totalPriceCents: 33_400,
+      tipAmountCents: 0,
+    });
+    expect(mocks.orderItemInsertValues.at(-1)).toMatchObject({
+      amountCents: 33_400,
+    });
+  });
+
+  it("allocates standalone tips into order tip amounts and line items", async () => {
+    mocks.dbQueryCheckoutSession.mockResolvedValue({
+      ...checkoutSession,
+      metadataJson: { paymentOption: "deposit_invoice" },
+      totalCents: 32_000,
+    });
+    mocks.txQueryCheckoutItems.mockResolvedValue([
+      {
+        basePriceCents: 30_000,
+        itemKind: "lawncare",
+        metadataJson: { serviceType: "lawncare" },
+        scheduledEndAt: new Date("2026-09-01T16:00:00.000Z"),
+        scheduledStartAt: new Date("2026-09-01T14:00:00.000Z"),
+        timingType: "scheduled",
+        tipAmountCents: 0,
+        totalPriceCents: 30_000,
+      },
+      {
+        basePriceCents: 500,
+        itemKind: "lawncare",
+        metadataJson: { serviceType: "fee" },
+        scheduledEndAt: null,
+        scheduledStartAt: null,
+        timingType: "asap",
+        tipAmountCents: 0,
+        totalPriceCents: 500,
+      },
+      {
+        basePriceCents: 0,
+        itemKind: "lawncare",
+        metadataJson: { serviceType: "tip" },
+        scheduledEndAt: null,
+        scheduledStartAt: null,
+        timingType: "asap",
+        tipAmountCents: 1500,
+        totalPriceCents: 1500,
+      },
+    ]);
+    mocks.orderInsertReturning.mockReturnValue([
+      { id: 10, serviceType: "lawncare" },
+    ]);
+
+    const result = await finalizeCheckoutPayment({
+      checkoutSessionId: checkoutSession.id,
+      stripePaymentIntentId: "pi_tip",
+    });
+
+    expect(result.createdOrderIds).toEqual([10]);
+    expect(mocks.orderInsertValues.at(-1)).toMatchObject({
+      depositPaidCents: 7500,
+      remainingBalanceCents: 24_500,
+      tipAmountCents: 1500,
+      totalPriceCents: 32_000,
+    });
+    expect(mocks.orderItemInsertValues.at(-1)).toMatchObject({
+      amountCents: 32_000,
     });
   });
 

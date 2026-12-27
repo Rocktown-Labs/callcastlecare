@@ -1,11 +1,21 @@
+import {
+  bookingTimeSlots,
+  bookingWindowHours,
+  getBookingZoneHour,
+  getSlotStartHour,
+} from "@callcastlecare/api";
 import { Clock } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { serviceHoursLabel } from "@/lib/scheduling";
 
+const OPEN_HOUR = getSlotStartHour(bookingTimeSlots[0]);
+const LAST_SLOT = bookingTimeSlots.at(-1) ?? "4:00 PM - 6:00 PM";
+const CLOSE_HOUR = getSlotStartHour(LAST_SLOT) + bookingWindowHours;
+
 const getIsOpenNow = () => {
-  const hour = new Date().getHours();
-  return hour >= 6 && hour < 18;
+  const hour = getBookingZoneHour(new Date());
+  return hour >= OPEN_HOUR && hour < CLOSE_HOUR;
 };
 
 export default function ServiceAvailability() {

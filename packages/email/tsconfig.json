@@ -1,6 +1,8 @@
 {
   "extends": "@callcastlecare/config/tsconfig.base.json",
   "compilerOptions": {
+    // Classic JSX is required: tsx compiles email templates with the classic
+    // transform, so every template keeps an explicit React import.
     "declaration": true,
     "declarationMap": true,
     "jsx": "react",

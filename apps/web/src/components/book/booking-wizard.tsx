@@ -3518,7 +3518,14 @@ const BookingWizard = (props: BookingWizardProps) => {
               })}
             </div>
             {errors.services ? (
-              <p className="text-sm text-rose-600">{errors.services}</p>
+              <p
+                className="text-sm text-rose-600 outline-none"
+                data-booking-error
+                role="alert"
+                tabIndex={-1}
+              >
+                {errors.services}
+              </p>
             ) : null}
 
             <div className="grid gap-4">
@@ -3613,7 +3620,14 @@ const BookingWizard = (props: BookingWizardProps) => {
                   value={draft.address}
                 />
                 {errors.address ? (
-                  <p className="text-sm text-rose-600">{errors.address}</p>
+                  <p
+                    className="text-sm text-rose-600 outline-none"
+                    data-booking-error
+                    role="alert"
+                    tabIndex={-1}
+                  >
+                    {errors.address}
+                  </p>
                 ) : null}
               </div>
 
@@ -3766,7 +3780,12 @@ const BookingWizard = (props: BookingWizardProps) => {
                   ))}
                 </div>
                 {errors.grassHeight ? (
-                  <p className="mt-1 text-sm text-rose-600 font-medium">
+                  <p
+                    className="mt-1 text-sm text-rose-600 font-medium outline-none"
+                    data-booking-error
+                    role="alert"
+                    tabIndex={-1}
+                  >
                     {errors.grassHeight}
                   </p>
                 ) : null}
@@ -3809,7 +3828,12 @@ const BookingWizard = (props: BookingWizardProps) => {
                     ))}
                   </div>
                   {errors.hasPets ? (
-                    <p className="text-sm font-medium text-rose-600">
+                    <p
+                      className="text-sm font-medium text-rose-600 outline-none"
+                      data-booking-error
+                      role="alert"
+                      tabIndex={-1}
+                    >
                       {errors.hasPets}
                     </p>
                   ) : null}
@@ -3899,7 +3923,14 @@ const BookingWizard = (props: BookingWizardProps) => {
                   ))}
                 </div>
                 {errors.bedding ? (
-                  <p className="text-sm text-rose-300">{errors.bedding}</p>
+                  <p
+                    className="text-sm text-rose-300 outline-none"
+                    data-booking-error
+                    role="alert"
+                    tabIndex={-1}
+                  >
+                    {errors.bedding}
+                  </p>
                 ) : null}
                 <div className="mt-4 grid gap-3">
                   <p className="text-sm font-semibold text-slate-950">
@@ -3953,7 +3984,14 @@ const BookingWizard = (props: BookingWizardProps) => {
                       ))}
                   </div>
                   {errors.pickupMode ? (
-                    <p className="text-sm text-rose-600">{errors.pickupMode}</p>
+                    <p
+                      className="text-sm text-rose-600 outline-none"
+                      data-booking-error
+                      role="alert"
+                      tabIndex={-1}
+                    >
+                      {errors.pickupMode}
+                    </p>
                   ) : null}
                 </div>
                 <div className="mt-4">
@@ -4040,7 +4078,12 @@ const BookingWizard = (props: BookingWizardProps) => {
                       ))}
                     </div>
                     {errors.cleaningScope ? (
-                      <p className="mt-2 text-sm text-rose-300">
+                      <p
+                        className="mt-2 text-sm text-rose-300 outline-none"
+                        data-booking-error
+                        role="alert"
+                        tabIndex={-1}
+                      >
                         {errors.cleaningScope}
                       </p>
                     ) : null}
@@ -4076,7 +4119,12 @@ const BookingWizard = (props: BookingWizardProps) => {
                         ))}
                       </div>
                       {errors.stories ? (
-                        <p className="mt-2 text-sm text-rose-300">
+                        <p
+                          className="mt-2 text-sm text-rose-300 outline-none"
+                          data-booking-error
+                          role="alert"
+                          tabIndex={-1}
+                        >
                           {errors.stories}
                         </p>
                       ) : null}
@@ -4764,7 +4812,12 @@ const BookingWizard = (props: BookingWizardProps) => {
                     </p>
                   ) : null}
                   {errors.tipPercent ? (
-                    <p className="mt-2 text-sm text-rose-600">
+                    <p
+                      className="mt-2 text-sm text-rose-600 outline-none"
+                      data-booking-error
+                      role="alert"
+                      tabIndex={-1}
+                    >
                       {errors.tipPercent}
                     </p>
                   ) : null}
@@ -4812,8 +4865,10 @@ const BookingWizard = (props: BookingWizardProps) => {
                   ) : null}
                   {pressureWashingConfirmationErrors.length > 0 ? (
                     <div
-                      className="mt-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700"
+                      className="mt-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700 outline-none"
+                      data-booking-error
                       role="alert"
+                      tabIndex={-1}
                     >
                       <p className="font-semibold">
                         Finish the pressure washing details first.
@@ -4838,7 +4893,12 @@ const BookingWizard = (props: BookingWizardProps) => {
                     </div>
                   ) : null}
                   {checkoutError ? (
-                    <p className="mt-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">
+                    <p
+                      className="mt-3 rounded-2xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700 outline-none"
+                      data-booking-error
+                      role="alert"
+                      tabIndex={-1}
+                    >
                       {checkoutError}
                     </p>
                   ) : null}
