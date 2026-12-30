@@ -1,0 +1,27 @@
+# CastleCare
+
+> Fast and affordable home services on demand. Book home services like you book a ride: pick lawn care, laundry pickup, window washing, or pressure washing, choose a two-hour arrival window, and CastleCare handles the rest. Call CastleCare!
+
+CastleCare is an on-demand home services platform. Customers book online, pick a two-hour arrival window between 6am and 8pm, and pay in full or reserve larger one-time jobs with a $75 deposit. Recurring plans and combo subscriptions are billed monthly.
+
+## Services and pricing
+
+- [Lawn Care](https://callcastlecare.com/services/lawncare): one-time mowing at $75 (small), $150 (medium), or $300 (large) lots; monthly plans at $75, $150, or $300; bi-weekly plans at $125, $250, or $500. Lots over 2 acres get a custom quote.
+- [Laundry pickup](https://callcastlecare.com/services/laundry): Royal Wash $75 per order, Royal Wash + Bedding $125 per order, Royal Wash Supreme $399/mo with weekly pickup, wash, fold, and delivery. Extra load or bag +$50, extra comforter +$25.
+- [Window Washing](https://callcastlecare.com/services/window-washing): Royal Pane from $5 per pane, Royal Pane monthly $125, bi-annual $360.
+- [Pressure Washing](https://callcastlecare.com/services/pressure-washing): driveways from $149 (Small), $199 (Standard), $279 (Large); house soft wash from $249; Full Castle Exterior from $349; member seasonal tier $379. Driveways over 1,000 sq ft are quoted at $0.30/sq ft from photos.
+- Combo plans: Monthly CastleCare from $179/mo, Bi-Weekly Royal Duo from $249/mo, Crown Estate Trio from $339/mo, Crown Estate Trio Deluxe from $429/mo, Royal Linen & Panes Duo $449/mo.
+
+## Booking
+
+- [Book a service](https://callcastlecare.com/book): choose services, address, date, and a two-hour window from 6am to 8pm.
+- [FAQ](https://callcastlecare.com/faq): deposits, payment choices, service details, and recurring plans.
+- [Service areas](https://callcastlecare.com/service-areas): current cities include Little Rock, North Little Rock, Conway, Benton, Bryant, Maumelle, Cabot, Jacksonville, Sherwood, and Searcy, with new areas added from customer requests.
+- [Help Center](https://callcastlecare.com/help): support requests and contact options.
+
+## Company
+
+- [Earn with CastleCare](https://callcastlecare.com/earn): apply to provide lawn care, laundry, window washing, or pressure washing jobs.
+- [About](https://callcastlecare.com/about)
+- [Terms](https://callcastlecare.com/terms)
+- [Privacy](https://callcastlecare.com/privacy)
