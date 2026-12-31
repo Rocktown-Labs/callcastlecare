@@ -12,11 +12,12 @@ export const serviceIdSchema = z.enum([
 
 export type ServiceId = z.infer<typeof serviceIdSchema>;
 
+export type PriceUnit = "order" | "pane" | "service" | "visit";
+
 export interface ServiceCatalogItem {
   accentClassName: string;
   badge: string;
   cardPriceDetail?: string;
-  cardPriceLabel?: string;
   ctaText: string;
   description: string;
   detailHeading: string;
@@ -25,7 +26,7 @@ export interface ServiceCatalogItem {
   id: ServiceId;
   image: string;
   included: string[];
-  priceUnit: string;
+  priceUnit: PriceUnit;
   seoDescription: string;
   shortName: string;
   startingPrice: number;
@@ -109,7 +110,6 @@ export const serviceCatalog: ServiceCatalogItem[] = [
     accentClassName: "border-sky-400/30 bg-sky-400/10 text-sky-300",
     badge: "Royal Wash",
     cardPriceDetail: "Bedding $125 per order, Supreme $399/mo",
-    cardPriceLabel: "$75 per order",
     ctaText: "Explore Laundry",
     description:
       "Royal Wash $75 per order, Royal Wash + Bedding $125 per order, and Weekly Supreme $399/mo with pickup, wash, fold, and delivery.",
@@ -635,10 +635,14 @@ export const serviceQuestionIcons = {
 export const getService = (serviceId: string) =>
   serviceCatalog.find((service) => service.id === serviceId);
 
-const priceUnitLabels: Record<string, string> = {
+const priceUnitLabels: Partial<Record<PriceUnit, string>> = {
   order: "per order",
 };
 
+/**
+ * Returns the unit text with its leading separator (a space for word labels,
+ * a slash otherwise) so concatenation and rendered DOM text keep spacing.
+ */
 export const getPriceUnitSuffix = (
   service: Pick<ServiceCatalogItem, "priceUnit">
 ) => {

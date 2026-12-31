@@ -23,7 +23,6 @@ const getLaundryCopy = () => {
   return JSON.stringify(
     {
       cardPriceDetail: laundry.cardPriceDetail,
-      cardPriceLabel: laundry.cardPriceLabel,
       description: laundry.description,
       features: laundry.features,
       included: laundry.included,
@@ -44,7 +43,6 @@ describe("laundry pricing copy", () => {
     expect(laundry.priceUnit).toBe("order");
     expect(getPriceUnitSuffix(laundry)).toBe(" per order");
     expect(getStartingPriceLabel(laundry)).toBe("$75 per order");
-    expect(laundry.cardPriceLabel).toBe("$75 per order");
     expect(laundry.description).toContain("$75 per order");
     expect(laundry.seoDescription).toContain("$75 per order");
   });
