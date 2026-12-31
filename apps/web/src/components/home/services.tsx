@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { serviceCatalog } from "@/lib/service-catalog";
+import { getPriceUnitSuffix, serviceCatalog } from "@/lib/service-catalog";
 
 const arkansasCities = [
   "Little Rock",
@@ -145,7 +145,7 @@ export default function ServicesSection() {
                         ${service.startingPrice}
                       </span>
                       <span className="text-xs text-slate-500">
-                        {service.priceUnitLabel ?? `/${service.priceUnit}`}
+                        {getPriceUnitSuffix(service)}
                       </span>
                     </div>
                   )}

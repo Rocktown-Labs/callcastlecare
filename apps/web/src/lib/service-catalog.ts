@@ -637,12 +637,19 @@ export const serviceQuestionIcons = {
 export const getService = (serviceId: string) =>
   serviceCatalog.find((service) => service.id === serviceId);
 
+export const getPriceUnitSuffix = (
+  service: Pick<ServiceCatalogItem, "priceUnit" | "priceUnitLabel">
+) => service.priceUnitLabel ?? `/${service.priceUnit}`;
+
 export const getStartingPriceLabel = (
   service: Pick<
     ServiceCatalogItem,
     "priceUnit" | "priceUnitLabel" | "startingPrice"
   >
-) =>
-  service.priceUnitLabel
-    ? `$${service.startingPrice} ${service.priceUnitLabel}`
-    : `$${service.startingPrice}/${service.priceUnit}`;
+) => {
+  const suffix = getPriceUnitSuffix(service);
+
+  return suffix.startsWith("/")
+    ? `$${service.startingPrice}${suffix}`
+    : `$${service.startingPrice} ${suffix}`;
+};

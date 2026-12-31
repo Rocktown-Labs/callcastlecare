@@ -26,6 +26,7 @@ import {
 } from "@/lib/business-contact";
 import {
   centralArkansasArea,
+  getPriceUnitSuffix,
   getService,
   getStartingPriceLabel,
   serviceCatalog,
@@ -170,7 +171,7 @@ const ServiceDetailPage = () => {
                     ${service.startingPrice}
                   </span>
                   <span className="text-white/45">
-                    {service.priceUnitLabel ?? `/${service.priceUnit}`}
+                    {getPriceUnitSuffix(service)}
                   </span>
                 </div>
                 <p className="mt-3 text-sm text-emerald-300">
