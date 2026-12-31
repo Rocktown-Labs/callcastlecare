@@ -145,7 +145,7 @@ export default function ServicesSection() {
                         ${service.startingPrice}
                       </span>
                       <span className="text-xs text-slate-500">
-                        /{service.priceUnit}
+                        {service.priceUnitLabel ?? `/${service.priceUnit}`}
                       </span>
                     </div>
                   )}
