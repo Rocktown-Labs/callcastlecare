@@ -639,17 +639,14 @@ export const getService = (serviceId: string) =>
 
 export const getPriceUnitSuffix = (
   service: Pick<ServiceCatalogItem, "priceUnit" | "priceUnitLabel">
-) => service.priceUnitLabel ?? `/${service.priceUnit}`;
+) =>
+  service.priceUnitLabel
+    ? ` ${service.priceUnitLabel}`
+    : `/${service.priceUnit}`;
 
 export const getStartingPriceLabel = (
   service: Pick<
     ServiceCatalogItem,
     "priceUnit" | "priceUnitLabel" | "startingPrice"
   >
-) => {
-  const suffix = getPriceUnitSuffix(service);
-
-  return suffix.startsWith("/")
-    ? `$${service.startingPrice}${suffix}`
-    : `$${service.startingPrice} ${suffix}`;
-};
+) => `$${service.startingPrice}${getPriceUnitSuffix(service)}`;
