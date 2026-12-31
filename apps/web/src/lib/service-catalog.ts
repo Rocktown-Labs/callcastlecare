@@ -26,7 +26,6 @@ export interface ServiceCatalogItem {
   image: string;
   included: string[];
   priceUnit: string;
-  priceUnitLabel?: string;
   seoDescription: string;
   shortName: string;
   startingPrice: number;
@@ -131,7 +130,6 @@ export const serviceCatalog: ServiceCatalogItem[] = [
       "Delivery status updates by email or SMS",
     ],
     priceUnit: "order",
-    priceUnitLabel: "per order",
     seoDescription:
       "Schedule laundry pickup and delivery in Arkansas with CastleCare. Royal Wash $75 per order, Royal Wash + Bedding $125 per order, and Weekly Supreme $399/mo.",
     shortName: "Laundry",
@@ -637,16 +635,18 @@ export const serviceQuestionIcons = {
 export const getService = (serviceId: string) =>
   serviceCatalog.find((service) => service.id === serviceId);
 
+const priceUnitLabels: Record<string, string> = {
+  order: "per order",
+};
+
 export const getPriceUnitSuffix = (
-  service: Pick<ServiceCatalogItem, "priceUnit" | "priceUnitLabel">
-) =>
-  service.priceUnitLabel
-    ? ` ${service.priceUnitLabel}`
-    : `/${service.priceUnit}`;
+  service: Pick<ServiceCatalogItem, "priceUnit">
+) => {
+  const label = priceUnitLabels[service.priceUnit];
+
+  return label ? ` ${label}` : `/${service.priceUnit}`;
+};
 
 export const getStartingPriceLabel = (
-  service: Pick<
-    ServiceCatalogItem,
-    "priceUnit" | "priceUnitLabel" | "startingPrice"
-  >
+  service: Pick<ServiceCatalogItem, "priceUnit" | "startingPrice">
 ) => `$${service.startingPrice}${getPriceUnitSuffix(service)}`;

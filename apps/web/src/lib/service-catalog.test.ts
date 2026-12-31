@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  getPriceUnitSuffix,
   getService,
   getStartingPriceLabel,
   servicePageContent,
@@ -41,7 +42,7 @@ describe("laundry pricing copy", () => {
 
     expect(laundry.startingPrice).toBe(75);
     expect(laundry.priceUnit).toBe("order");
-    expect(laundry.priceUnitLabel).toBe("per order");
+    expect(getPriceUnitSuffix(laundry)).toBe(" per order");
     expect(getStartingPriceLabel(laundry)).toBe("$75 per order");
     expect(laundry.cardPriceLabel).toBe("$75 per order");
     expect(laundry.description).toContain("$75 per order");
