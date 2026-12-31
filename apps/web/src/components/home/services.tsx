@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 
-import { serviceCatalog } from "@/lib/service-catalog";
+import { getPriceUnitSuffix, serviceCatalog } from "@/lib/service-catalog";
 
 const arkansasCities = [
   "Little Rock",
@@ -133,22 +133,16 @@ export default function ServicesSection() {
 
                 <div className="mx-6 flex min-h-28 flex-col items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
                   <p className="text-xs font-semibold text-slate-500">
-                    {service.cardPriceLabel ? "Laundry pricing" : "Starting at"}
+                    Starting at
                   </p>
-                  {service.cardPriceLabel ? (
-                    <p className="mt-1 text-xl font-black leading-tight text-slate-950">
-                      {service.cardPriceLabel}
-                    </p>
-                  ) : (
-                    <div className="mt-1 flex flex-wrap items-baseline justify-center gap-1">
-                      <span className="text-3xl font-black text-slate-950">
-                        ${service.startingPrice}
-                      </span>
-                      <span className="text-xs text-slate-500">
-                        /{service.priceUnit}
-                      </span>
-                    </div>
-                  )}
+                  <div className="mt-1 flex flex-wrap items-baseline justify-center gap-1">
+                    <span className="text-3xl font-black text-slate-950">
+                      ${service.startingPrice}
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      {getPriceUnitSuffix(service)}
+                    </span>
+                  </div>
                   <p className="mt-1 flex items-center justify-center gap-1 text-center text-xs font-semibold text-emerald-600">
                     <Sparkles className="size-3" />
                     {service.cardPriceDetail ?? service.subscriptionInfo}

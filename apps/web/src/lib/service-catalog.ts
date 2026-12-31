@@ -12,11 +12,12 @@ export const serviceIdSchema = z.enum([
 
 export type ServiceId = z.infer<typeof serviceIdSchema>;
 
+export type PriceUnit = "order" | "pane" | "service" | "visit";
+
 export interface ServiceCatalogItem {
   accentClassName: string;
   badge: string;
   cardPriceDetail?: string;
-  cardPriceLabel?: string;
   ctaText: string;
   description: string;
   detailHeading: string;
@@ -25,7 +26,7 @@ export interface ServiceCatalogItem {
   id: ServiceId;
   image: string;
   included: string[];
-  priceUnit: string;
+  priceUnit: PriceUnit;
   seoDescription: string;
   shortName: string;
   startingPrice: number;
@@ -108,11 +109,10 @@ export const serviceCatalog: ServiceCatalogItem[] = [
   {
     accentClassName: "border-sky-400/30 bg-sky-400/10 text-sky-300",
     badge: "Royal Wash",
-    cardPriceDetail: "Weekly Supreme plan $399/mo",
-    cardPriceLabel: "$75 Royal / $125 with bedding",
+    cardPriceDetail: "Bedding $125 per order, Supreme $399/mo",
     ctaText: "Explore Laundry",
     description:
-      "Royal Wash $75, Royal Wash + Bedding $125, and Weekly Supreme $399/mo with pickup, wash, fold, and delivery.",
+      "Royal Wash $75 per order, Royal Wash + Bedding $125 per order, and Weekly Supreme $399/mo with pickup, wash, fold, and delivery.",
     detailHeading: "Fresh laundry, folded neatly, back at your door.",
     features: [
       "Royal Wash $75 per order",
@@ -131,7 +131,7 @@ export const serviceCatalog: ServiceCatalogItem[] = [
     ],
     priceUnit: "order",
     seoDescription:
-      "Schedule laundry pickup and delivery in Arkansas with CastleCare. Royal Wash $75, Royal Wash + Bedding $125, and Weekly Supreme $399/mo.",
+      "Schedule laundry pickup and delivery in Arkansas with CastleCare. Royal Wash $75 per order, Royal Wash + Bedding $125 per order, and Weekly Supreme $399/mo.",
     shortName: "Laundry",
     startingPrice: 75,
     subscriptionInfo: "Weekly Supreme plan $399/mo",
@@ -214,7 +214,7 @@ export const sortServiceIds = (serviceIds: readonly ServiceId[]) =>
 export const servicePageContent: Record<ServiceId, ServicePageContent> = {
   laundry: {
     aiAnswer:
-      "CastleCare provides laundry pickup, wash and fold, and delivery in Arkansas. Royal Wash is $75, Royal Wash + Bedding is $125, and Royal Wash Supreme is $399/mo for a family of 3 to 4 with weekly bedding included. Extra load or bag is +$50 and extra comforter is +$25. Supreme members can pause or skip for a credit, with no rollover and no unlimited loads.",
+      "CastleCare provides laundry pickup, wash and fold, and delivery in Arkansas. Royal Wash is $75 per order, Royal Wash + Bedding is $125 per order, and Royal Wash Supreme is $399/mo for a family of 3 to 4 with weekly bedding included. Extra load or bag is +$50 and extra comforter is +$25. Supreme members can pause or skip for a credit, with no rollover and no unlimited loads.",
     bookingPrefill:
       "The booking flow opens with Royal Wash selected. Choose bedding if you need it, pick a 2-hour pickup window, and add your contact details.",
     cityExpansionNote:
@@ -254,10 +254,10 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
     headline: "Laundry Pickup, Wash and Fold, and Delivery",
     heroAlt: "CastleCare laundry pickup van ready for wash and fold pickup",
     intro:
-      "Laundry should not own your evening. Royal Wash gives you pickup, wash, fold, and delivery in one guided booking flow. Choose Royal Wash for $75, add bedding for $125, or make weekly laundry care simple with Royal Wash Supreme at $399/mo.",
+      "Laundry should not own your evening. Royal Wash gives you pickup, wash, fold, and delivery in one guided booking flow. Choose Royal Wash at $75 per order, add bedding for $125 per order, or make weekly laundry care simple with Royal Wash Supreme at $399/mo.",
     localProof: [
-      "Royal Wash $75",
-      "Royal Wash + Bedding $125",
+      "Royal Wash $75 per order",
+      "Royal Wash + Bedding $125 per order",
       "Weekly Supreme $399/mo",
     ],
     pricingNote:
@@ -267,14 +267,14 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
         description:
           "One-time pickup, wash, and fold for standard weekly laundry. Extra load or bag +$50.",
         name: "Royal Wash",
-        price: "$75/order",
+        price: "$75 per order",
         priceValue: 75,
       },
       {
         description:
           "One-time wash and fold with bedding included. Extra comforter +$25, extra load or bag +$50.",
         name: "Royal Wash + Bedding",
-        price: "$125/order",
+        price: "$125 per order",
         priceValue: 125,
       },
       {
@@ -307,8 +307,8 @@ export const servicePageContent: Record<ServiceId, ServicePageContent> = {
       "Best for busy renters, homeowners, parents, and anyone who wants the laundry pile gone without calling around.",
     quoteDetails: [
       "Doorstep pickup and delivery",
-      "Royal Wash $75 for one-time wash and fold",
-      "Royal Wash + Bedding $125 with extra comforter +$25",
+      "Royal Wash $75 per order for one-time wash and fold",
+      "Royal Wash + Bedding $125 per order with extra comforter +$25",
       "Royal Wash Supreme $399/mo for a family of 3 to 4",
       "Pause or skip credit, no rollover, no unlimited loads",
     ],
@@ -634,3 +634,23 @@ export const serviceQuestionIcons = {
 
 export const getService = (serviceId: string) =>
   serviceCatalog.find((service) => service.id === serviceId);
+
+const priceUnitLabels: Partial<Record<PriceUnit, string>> = {
+  order: "per order",
+};
+
+/**
+ * Returns the unit text with its leading separator (a space for word labels,
+ * a slash otherwise) so concatenation and rendered DOM text keep spacing.
+ */
+export const getPriceUnitSuffix = (
+  service: Pick<ServiceCatalogItem, "priceUnit">
+) => {
+  const label = priceUnitLabels[service.priceUnit];
+
+  return label ? ` ${label}` : `/${service.priceUnit}`;
+};
+
+export const getStartingPriceLabel = (
+  service: Pick<ServiceCatalogItem, "priceUnit" | "startingPrice">
+) => `$${service.startingPrice}${getPriceUnitSuffix(service)}`;

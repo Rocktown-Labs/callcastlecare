@@ -26,7 +26,9 @@ import {
 } from "@/lib/business-contact";
 import {
   centralArkansasArea,
+  getPriceUnitSuffix,
   getService,
+  getStartingPriceLabel,
   serviceCatalog,
   servicePageContent,
 } from "@/lib/service-catalog";
@@ -58,7 +60,7 @@ const ServiceDetailPage = () => {
   const page = servicePageContent[service.id];
   const Icon = service.icon;
   const otherServices = serviceCatalog.filter(({ id }) => id !== service.id);
-  const priceLabel = `$${service.startingPrice}/${service.priceUnit}`;
+  const priceLabel = getStartingPriceLabel(service);
 
   return (
     <MarketingLayout>
@@ -168,7 +170,9 @@ const ServiceDetailPage = () => {
                   <span className="text-5xl font-black">
                     ${service.startingPrice}
                   </span>
-                  <span className="text-white/45">/{service.priceUnit}</span>
+                  <span className="text-white/45">
+                    {getPriceUnitSuffix(service)}
+                  </span>
                 </div>
                 <p className="mt-3 text-sm text-emerald-300">
                   {service.subscriptionInfo}
